@@ -26,9 +26,9 @@ const Motor = (() => {
   function fejl(t, id, kendt, st = status(t)) {
     if (st.slut) return "Draften er slut";
     if (!kendt(id)) return "Ukendt valg";
-    if (st.taget.has(id)) return gk(id) ? "GK-holdet er taget" : "Spilleren er taget";
+    if (st.taget.has(id)) return gk(id) ? "Målmanden er taget" : "Spilleren er taget";
     if (st.antal === 18 && gk(id)) return "Tribunepladsen er til en spiller";
-    if (st.antal === 17 && !st.gk && !gk(id)) return "Du mangler et GK-hold, og det skal være blandt de første 18";
+    if (st.antal === 17 && !st.gk && !gk(id)) return "Du mangler en målmand, og den skal være blandt de første 18";
     return null;
   }
   return { RUNDER, tur, antal, faerdig, hold, status, fejl };

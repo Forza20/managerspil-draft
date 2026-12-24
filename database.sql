@@ -84,10 +84,10 @@ begin
   if not exists (select 1 from managerdraft.mulig where draft_id = d.id and id = p_id) then return 'Ukendt valg'; end if;
   er_gk := p_id like 'g:%';
   if exists (select 1 from managerdraft.valg where draft_id = d.id and id = p_id) then
-    return case when er_gk then 'GK-holdet er taget' else 'Spilleren er taget' end; end if;
+    return case when er_gk then 'Målmanden er taget' else 'Spilleren er taget' end; end if;
   select count(*), count(*) filter (where id like 'g:%') into antal, gk from managerdraft.valg where manager_id = tur;
   if antal = 18 and er_gk then return 'Tribunepladsen er til en spiller';
-  elsif antal = 17 and gk = 0 and not er_gk then return 'Du mangler et GK-hold, og det skal være blandt de første 18';
+  elsif antal = 17 and gk = 0 and not er_gk then return 'Du mangler en målmand, og den skal være blandt de første 18';
   end if;
   insert into managerdraft.valg (draft_id, nr, manager_id, id) values (d.id, nr0, tur, p_id);
   update managerdraft.draft set version = version + 1 where id = d.id;
