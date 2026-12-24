@@ -70,7 +70,7 @@ button[aria-pressed=true]{background:light-dark(#0f5132,#f2c230);border-color:tr
 <p class="mut"><small id="kilde"></small></p></div></section></div></main>
 <p id="svar" class="in" role="status" hidden></p>
 <div id="bar" hidden><div class="in row"><div id="barTxt"></div><button id="ja" class="go">Bekræft</button><button id="nej">Annuller</button></div></div>
-<script src="motor.js?v=7"></script>
+<script src="motor.js?v=8"></script>
 <script>
 {
 const $ = i => document.getElementById(i), NOEGLE = "managerspil-draft-v1";
@@ -152,22 +152,25 @@ const kendt = id => ting.has(id);
 function visOpsaet() {
   // Behold det felt, man er i gang med, når listen tegnes igen
   const f = document.activeElement, aktiv = f?.closest?.("#raekke") && f.id ? { id: f.id, v: f.value, foer: f.defaultValue } : null;
+  // Er det de samme managere i samme rækkefølge, rettes felterne på stedet. Så mister man ikke markering eller tekst, hvis man skriver, mens der gemmes.
+  const noegle = t.fuld.map(x => x.id).join();
+  if (aktiv && kode && $("raekke").dataset.k === noegle) return t.fuld.forEach((x, i) => {
+    for (const [felt, v] of [["navn", x.navn], ["mail", x.mail ?? ""]]) { const e = $(felt + i), roert = e === f && e.value !== e.defaultValue; e.defaultValue = v; if (!roert && e.value !== v) e.value = v; }
+  });
+  $("raekke").dataset.k = noegle;
   $("raekke").replaceChildren(...t.fuld.map(({ navn, mail }, i) => {
     const li = el("li"), ret = f => iKoe(() => { const l = opsaetning(); f(l); return lager.opsaet(l); });
     const knap = (txt, lab, f, fra) => { const b = el("button", txt); b.setAttribute("aria-label", lab + " " + navn); b.disabled = fra; b.onclick = () => ret(f); return b; };
     const byt = j => l => { [l[i], l[j]] = [l[j], l[i]]; };
     const felt = (id, v, lab, max) => { const e = el("input"); e.id = id + i; e.defaultValue = v; e.maxLength = max; e.setAttribute("aria-label", `${lab} nr. ${i + 1}`); return e; };
     const inp = felt("navn", navn, "Navn på", 24), m = felt("mail", mail ?? "", "Mailadresse på", 254);
-    inp.onchange = () => { const x = inp.value.trim(); if (x && !t.managere.includes(x)) ret(l => { l[i].navn = x; }); else inp.value = navn; };
+    inp.onchange = () => { const x = inp.value.trim(); if (x && !t.managere.includes(x)) ret(l => { l[i].navn = x; }); else inp.value = inp.defaultValue; };
     m.type = "email"; m.placeholder = "Mailadresse"; m.autocomplete = "off";
     m.onchange = () => { const x = m.value.trim(), fejl = mailFejl(x, i); if (fejl) return sig(fejl); ret(l => { l[i].mail = x; }); };
     li.append(el("span", i + 1, "n"), inp, m, knap("↑", "Flyt op:", byt(i - 1), i === 0), knap("↓", "Flyt ned:", byt(i + 1), i === t.fuld.length - 1), knap("Fjern", "Fjern", l => l.splice(i, 1), t.fuld.length < 2));
     return li;
   }));
-  const e = aktiv && $(aktiv.id); if (e) { e.focus(); if (aktiv.v !== aktiv.foer) {
-    // Browseren melder ikke selv en ændring i et felt, der er udfyldt herfra, så gem den, når feltet forlades
-    e.value = aktiv.v; e.addEventListener("blur", () => { if (e.isConnected && e.value !== e.defaultValue) e.onchange(); }, { once: true });
-  } }
+  const e = aktiv && $(aktiv.id); if (e) { if (aktiv.v !== aktiv.foer) e.value = aktiv.v; e.focus(); }
 }
 // Viser, hvem der vælger hvornår, ud fra den rækkefølge, der står nu
 function visForhaand(sted, antal) {
@@ -345,7 +348,7 @@ $("ryd").onclick = () => { filter = ""; $("soeg").value = $("land").value = ""; 
 $("mere").onclick = () => { vises += 100; visListe(); };
 $("hvem").onchange = () => { foelg = false; visHold(); };
 
-fetch("data/spillere.json?v=7").then(r => { if (!r.ok) throw 0; return r.json(); }).then(async d => {
+fetch("data/spillere.json?v=8").then(r => { if (!r.ok) throw 0; return r.json(); }).then(async d => {
   const k = new Map(d.klubber.map(x => [x.id, x]));
   const ind = x => ting.set(x.id, { ...x, s: norm([x.navn, x.klub].join(" ")) });
   for (const s of d.spillere) { const c = k.get(s.klub); ind({ id: s.id, navn: s.navn, pos: s.pos, klub: c.navn, land: c.land, k: c.id }); }
@@ -368,7 +371,7 @@ fetch("data/spillere.json?v=7").then(r => { if (!r.ok) throw 0; return r.json();
 addEventListener("hashchange", () => location.reload());
 // Browseren kan gemme en gammel udgave af siden. Når version.txt er nyere end VERSION, hentes siden igen på en ny adresse.
 // Ved hver ændring: hæv VERSION, version.txt og ?v= på motor.js og spillere.json til samme tal.
-const VERSION = 7;
+const VERSION = 8;
 async function tjekVersion() {
   try {
     const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" }), ny = r.ok ? parseInt(await r.text(), 10) : 0;
