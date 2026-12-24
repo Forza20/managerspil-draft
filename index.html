@@ -31,6 +31,8 @@ th,td{padding:7px 8px;border:1px solid var(--line);text-align:start;vertical-ali
 thead th{background:var(--soft)}td.nu{background:var(--acc);color:#122017;font-weight:600}
 summary{cursor:pointer;min-height:44px;padding:8px 0}li input{flex:1}#svar{position:sticky;bottom:0;max-width:none;margin:0;background:var(--acc);color:#122017;font-weight:600;z-index:4;padding-block:12px}
 #bar{position:sticky;bottom:0;background:var(--deep);color:#fff;color-scheme:dark;z-index:5}#bar .in{padding-block:12px}#bar .row>div{flex:1 1 200px}
+button[aria-pressed=true]{background:light-dark(#0f5132,#f2c230);border-color:transparent;color:light-dark(#fff,#122017)}
+#klub{flex:0 1 220px}
 .soft{background:var(--soft)}
 </style></head><body>
 <header><div class="in"><p class="test" id="mrk" hidden></p>
@@ -45,10 +47,12 @@ summary{cursor:pointer;min-height:44px;padding:8px 0}li input{flex:1}#svar{posit
 <p class="mut">Send hver manager sit eget link. Den, der har linket, kan vælge på managerens vegne, så del det kun med den person.</p><ul id="links"></ul></details></section>
 <div id="spil" hidden>
 <section class="in cols"><div id="vaelg"><h2 id="hvad"></h2>
-<div class="row" style="margin-top:14px"><input id="soeg" type="search" placeholder="Søg spiller eller klub" aria-label="Søg spiller eller klub">
-<select id="pos" aria-label="Type"><option value="">Alle</option><option value="D">Forsvar</option><option value="M">Midtbane</option><option value="F">Angreb</option><option value="G">GK-hold</option><option value="K">Manager (klub)</option></select>
-<select id="land" aria-label="Land"><option value="">Alle lande</option></select></div>
-<p id="vent" class="mut" hidden></p><ul id="liste"></ul><p id="flereTxt" class="mut"></p></div>
+<div id="pos" class="row" role="group" aria-label="Vis" style="margin-top:14px"></div>
+<div class="row" style="margin-top:10px"><input id="soeg" type="search" placeholder="Søg spiller eller hold" aria-label="Søg spiller eller hold">
+<select id="land" aria-label="Land"><option value="">Alle lande</option></select>
+<select id="klub" aria-label="Hold"></select><button id="ryd">Ryd filtre</button></div>
+<p id="antal" role="status" style="font-weight:600"></p>
+<p id="vent" class="mut" hidden></p><ul id="liste"></ul><p><button id="mere" hidden>Vis flere</button></p></div>
 <div><h2>Holdet</h2><div class="row" style="margin-top:14px"><select id="hvem" aria-label="Vis hold for"></select></div><ol id="hold"></ol></div></section>
 <section class="soft"><div class="in"><h2>Draftbræt</h2><div class="scroll"><table id="braet"></table></div>
 <div class="row" style="margin-top:18px"><button id="fortryd">Fortryd sidste valg</button><button id="auto">Vælg tilfældigt (test)</button><button id="kopi">Kopiér resultatet</button><button id="forfra">Start forfra</button></div>
@@ -107,7 +111,8 @@ async function goer(f) {
   travl = false; vis(); return ok;
 }
 const opsaetning = () => t.managere.map((navn, i) => ({ id: t.fuld?.[i].id, navn }));
-const ting = new Map(); let valgt = null, bekraeft = null, foelg = true;
+const ting = new Map(); let valgt = null, bekraeft = null, foelg = true, filter = "", vises = 50, klubber = [];
+const FILTRE = [["", "Alle"], ["K", "Manager"], ["G", "GK-hold"], ["D", "Forsvar"], ["M", "Midtbane"], ["F", "Angreb"]];
 const kendt = id => ting.has(id);
 
 function visOpsaet() {
@@ -117,7 +122,7 @@ function visOpsaet() {
     const byt = j => l => { [l[i], l[j]] = [l[j], l[i]]; };
     const inp = el("input"); inp.value = navn; inp.maxLength = 24; inp.setAttribute("aria-label", "Navn på nr. " + (i + 1));
     inp.onchange = () => { const x = inp.value.trim(); if (x && !t.managere.includes(x)) ret(l => { l[i].navn = x; }); else inp.value = navn; };
-    li.append(el("span", i + 1, "n"), inp, knap("↑", "Flyt op:", byt(i - 1), i === 0), knap("↓", "Flyt ned:", byt(i + 1), i === t.managere.length - 1), knap("Fjern", "Fjern", l => l.splice(i, 1), t.managere.length < 3));
+    li.append(el("span", i + 1, "n"), inp, knap("↑", "Flyt op:", byt(i - 1), i === 0), knap("↓", "Flyt ned:", byt(i + 1), i === t.managere.length - 1), knap("Fjern", "Fjern", l => l.splice(i, 1), t.managere.length < 2));
     return li;
   }));
 }
@@ -136,10 +141,11 @@ function visListe() {
   $("hvad").textContent = st.andre >= 19 ? "Vælg en manager" : st.andre === 17 && !st.gk ? "Vælg et GK-hold" : st.klub ? "Vælg spiller" + (st.andre < 18 ? " eller GK-hold" : " til tribunen") : st.andre < 18 ? "Vælg spiller, GK-hold eller manager" : "Vælg manager eller spiller til tribunen";
   const maa = minTur(), nu = t.managere[Motor.tur(t.valg.length, t.managere.length).m];
   $("vent").hidden = maa; $("vent").textContent = `Venter på ${nu}. Du kan søge imens, og knapperne åbner, når det er din tur.`;
-  const q = norm($("soeg").value).split(" ").filter(Boolean), p = $("pos").value, l = $("land").value, ud = []; let n = 0;
+  for (const k of $("pos").children) k.setAttribute("aria-pressed", k.dataset.p === filter);
+  const q = norm($("soeg").value).split(" ").filter(Boolean), l = $("land").value, kl = $("klub").value, ud = []; let n = 0;
   for (const x of ting.values()) {
-    if (p && x.pos !== p || l && x.land !== l || !q.every(o => x.s.includes(o)) || Motor.fejl(t, x.id, kendt, st)) continue;
-    if (++n <= 50) ud.push(x);
+    if (filter && x.pos !== filter || l && x.land !== l || kl && x.k !== kl || !q.every(o => x.s.includes(o)) || Motor.fejl(t, x.id, kendt, st)) continue;
+    if (++n <= vises) ud.push(x);
   }
   $("liste").replaceChildren(...ud.map(x => {
     const li = el("li"), d = el("div"), b = el("button", "Vælg");
@@ -147,7 +153,8 @@ function visListe() {
     b.disabled = !maa; b.setAttribute("aria-label", "Vælg " + navnPaa(x.id)); b.onclick = () => { valgt = x.id; bekraeft = null; sig(""); visBar(); $("ja").focus(); };
     li.append(d, b); return li;
   }));
-  $("flereTxt").textContent = n > 50 ? `Viser 50 af ${n}. Søg for at finde flere.` : n ? "" : "Ingen ledige passer til søgningen.";
+  $("antal").textContent = n ? `${n.toLocaleString("da")} ${n === 1 ? "ledig" : "ledige"} at vælge imellem${n > vises ? `, viser de første ${vises}` : ""}` : "Ingen ledige passer til filtrene.";
+  $("mere").hidden = n <= vises; $("ryd").disabled = !(filter || l || kl || q.length);
 }
 function visHold() {
   const s = $("hvem"), nu = Motor.faerdig(t) ? 0 : Motor.tur(t.valg.length, t.managere.length).m, m = !foelg ? +s.value : t.mig >= 0 ? t.mig : nu;
@@ -186,7 +193,7 @@ function vis() {
   $("mrk").hidden = !!kode && !t.arrangoer; $("mrk").textContent = kode ? "Du er arrangør og kan vælge for alle" : "Prøveversion: valgene gemmes kun i denne browser";
   $("auto").hidden = !!kode; $("fortryd").hidden = $("forfra").hidden = !t.arrangoer;
   visBar(); visLinks();
-  if (!t.startet) { $("titel").textContent = "Live draft"; $("under").textContent = `${n} managere, ${Motor.RUNDER} runder: 18 valg til truppen, én klub som manager i en valgfri runde og en spiller på tribunen.${t.arrangoer ? "" : ` Hej ${t.managere[t.mig]}. Vent her, til arrangøren starter draften.`}`; return visOpsaet(); }
+  if (!t.startet) { $("titel").textContent = "Live draft"; $("under").textContent = `${n} ${n === 1 ? "manager" : "managere"}, ${Motor.RUNDER} runder: 18 valg til truppen, én klub som manager i en valgfri runde og en spiller på tribunen.${t.arrangoer ? "" : ` Hej ${t.managere[t.mig]}. Vent her, til arrangøren starter draften.`}`; return visOpsaet(); }
   const nu = Motor.tur(t.valg.length, n);
   $("titel").textContent = slut ? "Draften er slut" : mig ? "Din tur" : `${t.managere[nu.m]} har tur`;
   $("under").textContent = slut ? `${t.valg.length} valg er foretaget.` : `Runde ${nu.runde} af ${Motor.RUNDER}, valg ${t.valg.length + 1} af ${Motor.antal(t)}`;
@@ -210,15 +217,27 @@ $("kopi").onclick = async () => {
   const txt = t.managere.map((navn, m) => navn + "\n" + Motor.hold(t, m).map(v => { const x = ting.get(v.id); return `${v.runde}. ${navnPaa(v.id)}${x?.klub ? ", " + x.klub : ""}${v.plads === "tribune" ? " (tribune)" : ""}`; }).join("\n")).join("\n\n");
   try { await navigator.clipboard.writeText(txt); sig("Resultatet er kopieret"); } catch { sig("Kunne ikke kopiere i denne browser"); }
 };
-$("soeg").oninput = $("pos").onchange = $("land").onchange = visListe;
+const nyListe = () => { vises = 50; visListe(); };
+// Klublisten følger det valgte land
+function visKlubber() {
+  const l = $("land").value, s = $("klub"), foer = s.value, valg = klubber.filter(c => !l || c.land === l).sort((a, b) => a.navn.localeCompare(b.navn, "da"));
+  s.replaceChildren(...[{ id: "", navn: "Alle hold" }, ...valg].map(c => { const o = el("option", c.navn); o.value = c.id; return o; }));
+  s.value = valg.some(c => c.id === foer) ? foer : "";
+}
+$("pos").append(...FILTRE.map(([p, navn]) => { const b = el("button", navn); b.dataset.p = p; b.onclick = () => { filter = p; nyListe(); }; return b; }));
+$("soeg").oninput = $("klub").onchange = nyListe;
+$("land").onchange = () => { visKlubber(); nyListe(); };
+$("ryd").onclick = () => { filter = ""; $("soeg").value = $("land").value = ""; visKlubber(); $("klub").value = ""; nyListe(); };
+$("mere").onclick = () => { vises += 100; visListe(); };
 $("hvem").onchange = () => { foelg = false; visHold(); };
 
 fetch("data/spillere.json").then(r => { if (!r.ok) throw 0; return r.json(); }).then(async d => {
   const k = new Map(d.klubber.map(x => [x.id, x]));
   const ind = x => ting.set(x.id, { ...x, s: norm([x.navn, x.klub].join(" ")) });
-  for (const s of d.spillere) { const c = k.get(s.klub); ind({ id: s.id, navn: s.navn, pos: s.pos, klub: c.navn, land: c.land }); }
-  for (const c of d.klubber) { ind({ id: "g:" + c.id, navn: c.navn, pos: "G", land: c.land }); ind({ id: "m:" + c.id, navn: c.navn, pos: "K", land: c.land }); }
+  for (const s of d.spillere) { const c = k.get(s.klub); ind({ id: s.id, navn: s.navn, pos: s.pos, klub: c.navn, land: c.land, k: c.id }); }
+  for (const c of d.klubber) { ind({ id: "g:" + c.id, navn: c.navn, pos: "G", land: c.land, k: c.id }); ind({ id: "m:" + c.id, navn: c.navn, pos: "K", land: c.land, k: c.id }); }
   $("land").append(...[...new Set(d.klubber.map(x => x.land))].sort((a, b) => a.localeCompare(b, "da")).map(x => el("option", x)));
+  klubber = d.klubber; visKlubber();
   $("kilde").textContent = `${d.spillere.length} spillere fra ${d.klubber.length} klubber, hentet fra ESPN ${d.hentet.split("-").reverse().join(".")}. Positionerne er ESPN's grove inddeling, ikke soccerways.`;
   let brudt = false, vist = false;
   async function foelgMed() {

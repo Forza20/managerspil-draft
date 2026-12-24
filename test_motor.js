@@ -17,6 +17,11 @@ for (let k = 0; k < 20; k++) {
   }
   assert(M.fejl(t, alle[0], kendt));
 }
+{ // én deltager alene
+  const t = { managere: ["A"], valg: [] };
+  while (!M.faerdig(t)) { let id; do id = alle[Math.random() * alle.length | 0]; while (M.fejl(t, id, kendt)); t.valg.push({ id }); }
+  assert.equal(M.hold(t, 0).length, 20);
+}
 const s = d.spillere, t = { managere: ["A", "B"], valg: [{ id: s[0].id }] };
 assert(M.fejl(t, s[0].id, kendt)); assert(!M.fejl(t, "m:" + d.klubber[0].id, kendt)); assert(M.fejl(t, "x", kendt)); assert(!M.fejl(t, s[1].id, kendt));
 console.log("ok: 20 hele drafts med 11 managere og regelbrud");

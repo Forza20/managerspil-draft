@@ -1,5 +1,5 @@
 -- Live-draftens database (Supabase-projektet "Claude", skema managerdraft).
--- Samlet udgave af de tre migrationer, hvis navne begynder med managerdraft_.
+-- Samlet udgave af de migrationer, hvis navne begynder med managerdraft_.
 -- Tabellerne er lukkede. Siden kan kun kalde de seks funktioner, og hver kræver en personlig kode.
 create schema managerdraft;
 revoke all on schema managerdraft from public, anon, authenticated;
@@ -118,8 +118,8 @@ begin
   select * into d from managerdraft.draft where kode = p_kode for update;
   if d.id is null then return 'Kun arrangøren kan ændre opsætningen'; end if;
   if d.startet then return 'Draften er startet'; end if;
-  if jsonb_typeof(p_managere) is distinct from 'array' or jsonb_array_length(p_managere) not between 2 and 20 then
-    return 'Der skal være mellem 2 og 20 managere'; end if;
+  if jsonb_typeof(p_managere) is distinct from 'array' or jsonb_array_length(p_managere) not between 1 and 20 then
+    return 'Der skal være mellem 1 og 20 managere'; end if;
   delete from managerdraft.manager m where m.draft_id = d.id
     and not exists (select 1 from jsonb_array_elements(p_managere) e where (e->>'id')::int = m.id);
   for x in select * from jsonb_array_elements(p_managere) loop
