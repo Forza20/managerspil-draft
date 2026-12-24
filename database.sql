@@ -21,7 +21,7 @@ create table managerdraft.manager (
 create index on managerdraft.manager (draft_id, plads);
 create table managerdraft.mulig (
   draft_id int not null references managerdraft.draft on delete cascade,
-  id text not null check (id ~ '^(s|g:k|m:k)[0-9]{1,12}$'),
+  id text not null check (id ~ '^(s|g:k)[0-9]{1,12}$'),
   primary key (draft_id, id)
 );
 create table managerdraft.valg (
@@ -33,7 +33,7 @@ create table managerdraft.valg (
   primary key (draft_id, nr)
 );
 create index on managerdraft.valg (manager_id);
--- Samme spiller, GK-hold eller manager (klub) kan aldrig stå to gange, heller ikke ved samtidige valg
+-- Samme spiller eller GK-hold kan aldrig stå to gange, heller ikke ved samtidige valg
 create unique index valg_unik on managerdraft.valg (draft_id, id);
 alter table managerdraft.draft enable row level security;
 alter table managerdraft.manager enable row level security;
@@ -66,7 +66,7 @@ end $$;
 
 create function public.managerdraft_vaelg(p_kode text, p_nr int, p_id text) returns text
 language plpgsql security definer set search_path = '' as $$
-declare h record; d managerdraft.draft; n int; nr0 int; pl int; tur int; art text; klubber int; andre int; gk int;
+declare h record; d managerdraft.draft; n int; nr0 int; pl int; tur int; er_gk boolean; antal int; gk int;
 begin
   select * into h from managerdraft.hvem(p_kode);
   if h.draft_id is null then return 'Linket er ikke gyldigt'; end if;
@@ -74,23 +74,20 @@ begin
   if not d.startet then return 'Draften er ikke startet'; end if;
   select count(*) into n from managerdraft.manager where draft_id = d.id;
   select count(*) into nr0 from managerdraft.valg where draft_id = d.id;
-  if nr0 >= n * 20 then return 'Draften er slut'; end if;
+  if nr0 >= n * 19 then return 'Draften er slut'; end if;
   if p_nr is distinct from nr0 then return 'Der er kommet et nyt valg, prøv igen'; end if;
+  if p_id like 'm:%' then return 'Der vælges ikke længere en manager. Genindlæs siden.'; end if;
   pl := nr0 % n;
   if (nr0 / n) % 2 = 1 then pl := n - 1 - pl; end if;
   select id into tur from managerdraft.manager where draft_id = d.id order by plads offset pl limit 1;
   if not h.arrangoer and h.manager_id <> tur then return 'Det er ikke din tur'; end if;
   if not exists (select 1 from managerdraft.mulig where draft_id = d.id and id = p_id) then return 'Ukendt valg'; end if;
-  art := case when p_id like 'g:%' then 'gk' when p_id like 'm:%' then 'klub' else 'spiller' end;
+  er_gk := p_id like 'g:%';
   if exists (select 1 from managerdraft.valg where draft_id = d.id and id = p_id) then
-    return case art when 'gk' then 'GK-holdet er taget' when 'klub' then 'Klubben er taget som manager' else 'Spilleren er taget' end; end if;
-  select count(*) filter (where id like 'm:%'), count(*) filter (where id not like 'm:%'), count(*) filter (where id like 'g:%')
-    into klubber, andre, gk from managerdraft.valg where manager_id = tur;
-  if art = 'klub' then
-    if klubber > 0 then return 'Du har allerede en manager'; end if;
-  elsif andre >= 19 then return 'Du mangler en manager';
-  elsif andre = 18 and art = 'gk' then return 'Tribunepladsen er til en spiller';
-  elsif andre = 17 and gk = 0 and art <> 'gk' then return 'Du mangler et GK-hold, og det skal være blandt de første 18';
+    return case when er_gk then 'GK-holdet er taget' else 'Spilleren er taget' end; end if;
+  select count(*), count(*) filter (where id like 'g:%') into antal, gk from managerdraft.valg where manager_id = tur;
+  if antal = 18 and er_gk then return 'Tribunepladsen er til en spiller';
+  elsif antal = 17 and gk = 0 and not er_gk then return 'Du mangler et GK-hold, og det skal være blandt de første 18';
   end if;
   insert into managerdraft.valg (draft_id, nr, manager_id, id) values (d.id, nr0, tur, p_id);
   update managerdraft.draft set version = version + 1 where id = d.id;

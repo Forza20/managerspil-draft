@@ -56,7 +56,7 @@ def main():
             klubber.append({"id": f"k{tid}", "navn": navn, "land": land})
             for a in ath:
                 pos = (a.get("position") or {}).get("abbreviation", "")
-                if pos == "G" or a["id"] in set_:
+                if pos not in ("D", "M", "F") or a["id"] in set_:  # GK vælges som hold; ukendt position kan være en målmand
                     continue
                 set_.add(a["id"])
                 spillere.append({"id": f"s{a['id']}", "navn": a["displayName"], "klub": f"k{tid}", "pos": pos})
