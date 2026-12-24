@@ -59,7 +59,7 @@ button[aria-pressed=true]{background:light-dark(#0f5132,#f2c230);border-color:tr
 <p class="mut"><small id="kilde"></small></p></div></section></div></main>
 <p id="svar" class="in" role="status" hidden></p>
 <div id="bar" hidden><div class="in row"><div id="barTxt"></div><button id="ja" class="go">Bekræft</button><button id="nej">Annuller</button></div></div>
-<script src="motor.js?v=2"></script>
+<script src="motor.js?v=3"></script>
 <script>
 {
 const $ = i => document.getElementById(i), NOEGLE = "managerspil-draft-v1";
@@ -129,7 +129,7 @@ function visOpsaet() {
 function visLinks() {
   $("linkSek").hidden = !(kode && t.arrangoer); if ($("linkSek").hidden) return;
   $("links").replaceChildren(...t.fuld.map(x => {
-    const li = el("li"), b = el("button", "Kopiér link"), url = location.href.split("#")[0] + "#" + x.kode;
+    const li = el("li"), b = el("button", "Kopiér link"), url = location.origin + location.pathname + "#" + x.kode;
     b.setAttribute("aria-label", "Kopiér link til " + x.navn);
     b.onclick = async () => { try { await navigator.clipboard.writeText(url); b.textContent = "Kopieret"; } catch { b.replaceWith(el("small", url)); } };
     li.append(el("div", x.navn), b); return li;
@@ -231,7 +231,7 @@ $("ryd").onclick = () => { filter = ""; $("soeg").value = $("land").value = ""; 
 $("mere").onclick = () => { vises += 100; visListe(); };
 $("hvem").onchange = () => { foelg = false; visHold(); };
 
-fetch("data/spillere.json?v=2").then(r => { if (!r.ok) throw 0; return r.json(); }).then(async d => {
+fetch("data/spillere.json?v=3").then(r => { if (!r.ok) throw 0; return r.json(); }).then(async d => {
   const k = new Map(d.klubber.map(x => [x.id, x]));
   const ind = x => ting.set(x.id, { ...x, s: norm([x.navn, x.klub].join(" ")) });
   for (const s of d.spillere) { const c = k.get(s.klub); ind({ id: s.id, navn: s.navn, pos: s.pos, klub: c.navn, land: c.land, k: c.id }); }
@@ -252,5 +252,16 @@ fetch("data/spillere.json?v=2").then(r => { if (!r.ok) throw 0; return r.json();
   await foelgMed();
 }).catch(() => { $("under").textContent = "Spillerlisten kunne ikke hentes. Genindlæs siden."; });
 addEventListener("hashchange", () => location.reload());
+// Browseren kan gemme en gammel udgave af siden. Når version.txt er nyere end VERSION, hentes siden igen på en ny adresse.
+// Ved hver ændring: hæv VERSION, version.txt og ?v= på motor.js og spillere.json til samme tal.
+const VERSION = 3;
+async function tjekVersion() {
+  try {
+    const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" }), ny = r.ok ? parseInt(await r.text(), 10) : 0;
+    if (ny > VERSION && !valgt && !bekraeft && !travl && new URLSearchParams(location.search).get("v") !== String(ny)) location.replace(location.pathname + "?v=" + ny + location.hash);
+  } catch {}
+}
+tjekVersion(); setInterval(tjekVersion, 60000);
+addEventListener("visibilitychange", () => { if (!document.hidden) tjekVersion(); });
 }
 </script></body></html>
