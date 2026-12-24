@@ -30,3 +30,19 @@ self.addEventListener('fetch', e => {
     }
   })());
 });
+
+// Påmindelser om holdfristen. Kommer kun til dem, der selv har slået dem til.
+self.addEventListener('push', e => {
+  let b = {};
+  try { b = e.data.json(); } catch {}
+  e.waitUntil(self.registration.showNotification(b.titel || 'Managerspil', { body: b.tekst || '', icon: 'ikon-192.png', badge: 'ikon-192.png', tag: 'frist', lang: 'da' }));
+});
+
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const aabne = await self.clients.matchAll({ type: 'window' });
+    if (aabne.length) return aabne[0].focus();
+    return self.clients.openWindow('./#mig');
+  })());
+});
