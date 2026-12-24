@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="da"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<title>Managerspil live draft</title>
+<meta name="claude:search" content="Live snake draft til et fantasy-managerspil i fodbold. Managerne vælger på skift spillere, mindst ét GK-hold og en klub som manager over 20 runder. Siden viser hvem der har tur, en søgbar spillerliste med filtre, et draftbræt runde for runde og hver managers hold.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c1410);--ink:light-dark(#122017,#e6efe8);--mut:light-dark(#56645a,#9aaa9e);--line:light-dark(#dbe3dc,#26352c);--soft:light-dark(#edf4ee,#15211a);--acc:#f2c230;--deep:#0b3324}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.n{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:700;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,6vw,52px)}h2{font-size:28px}p{margin:8px 0 0;max-width:68ch}
+.in{max-width:1240px;margin:0 auto;padding:24px max(16px,3vw)}
+.mut{color:var(--mut)}small{font-size:14px}
+header{background:var(--deep);color:#fff;color-scheme:dark;--mut:#b5cdbf}
+.test{display:inline-block;background:var(--acc);color:#122017;border-radius:6px;padding:6px 12px;margin:0 0 16px;font-weight:500}
+#koe{display:flex;gap:8px;overflow-x:auto;margin-top:18px;padding-bottom:4px}
+#koe span{flex:none;padding:8px 14px;border-radius:8px;background:#ffffff1c;font-weight:600}#koe span:first-child{background:var(--acc);color:#122017}
+button,select,input{font:600 16px Barlow,sans-serif;min-height:44px;border-radius:8px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);padding:0 14px;max-width:100%}
+input,select{font-weight:500}button{cursor:pointer}button:disabled{opacity:.45;cursor:default}
+.go{background:var(--acc);border-color:var(--acc);color:#122017}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.cols{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:clamp(24px,4vw,48px)}
+@media(max-width:800px){.cols{grid-template-columns:minmax(0,1fr)}}
+ul,ol{list-style:none;margin:14px 0 0;padding:0}li{display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+li>div{flex:1;line-height:1.3}li b{font-weight:600}li .n{width:32px;font-size:20px;flex:none}
+#soeg{flex:1 1 200px}
+.scroll{overflow-x:auto;margin-top:14px}table{border-collapse:collapse;width:100%;font-size:14px;line-height:1.25}
+th,td{padding:7px 8px;border:1px solid var(--line);text-align:start;vertical-align:top;min-width:104px}th:first-child{min-width:44px;width:44px}
+thead th{background:var(--soft)}td.nu{background:var(--acc);color:#122017;font-weight:600}
+summary{cursor:pointer;min-height:44px;padding:8px 0}li input{flex:1}#svar{position:sticky;bottom:0;max-width:none;margin:0;background:var(--acc);color:#122017;font-weight:600;z-index:4;padding-block:12px}
+#bar{position:sticky;bottom:0;background:var(--deep);color:#fff;color-scheme:dark;z-index:5}#bar .in{padding-block:12px}#bar .row>div{flex:1 1 200px}
+.soft{background:var(--soft)}
+</style></head><body>
+<header><div class="in"><p class="test" id="mrk" hidden></p>
+<h1 id="titel">Live draft</h1><p id="under" class="mut" aria-live="polite">Henter spillerlisten</p><div id="koe" hidden></div></div></header>
+<main>
+<section id="opsaet" class="in" hidden><h2>Rækkefølge i runde 1</h2>
+<p class="mut">Nr. 1 fra sidste sæson øverst, nye deltagere nederst. Rækkefølgen vender i hver runde. </p>
+<ol id="raekke"></ol>
+<form id="ny" class="row" style="margin-top:14px"><input id="nyt" aria-label="Navn på ny manager" placeholder="Ny manager" maxlength="24"><button>Tilføj</button></form>
+<p><button id="start" class="go">Start draften</button></p></section>
+<section id="linkSek" class="in" hidden><details><summary><b>Personlige links til managerne</b></summary>
+<p class="mut">Send hver manager sit eget link. Den, der har linket, kan vælge på managerens vegne, så del det kun med den person.</p><ul id="links"></ul></details></section>
+<div id="spil" hidden>
+<section class="in cols"><div id="vaelg"><h2 id="hvad"></h2>
+<div class="row" style="margin-top:14px"><input id="soeg" type="search" placeholder="Søg spiller eller klub" aria-label="Søg spiller eller klub">
+<select id="pos" aria-label="Type"><option value="">Alle</option><option value="D">Forsvar</option><option value="M">Midtbane</option><option value="F">Angreb</option><option value="G">GK-hold</option><option value="K">Manager (klub)</option></select>
+<select id="land" aria-label="Land"><option value="">Alle lande</option></select></div>
+<p id="vent" class="mut" hidden></p><ul id="liste"></ul><p id="flereTxt" class="mut"></p></div>
+<div><h2>Holdet</h2><div class="row" style="margin-top:14px"><select id="hvem" aria-label="Vis hold for"></select></div><ol id="hold"></ol></div></section>
+<section class="soft"><div class="in"><h2>Draftbræt</h2><div class="scroll"><table id="braet"></table></div>
+<div class="row" style="margin-top:18px"><button id="fortryd">Fortryd sidste valg</button><button id="auto">Vælg tilfældigt (test)</button><button id="kopi">Kopiér resultatet</button><button id="forfra">Start forfra</button></div>
+<p class="mut"><small id="kilde"></small></p></div></section></div></main>
+<p id="svar" class="in" role="status" hidden></p>
+<div id="bar" hidden><div class="in row"><div id="barTxt"></div><button id="ja" class="go">Bekræft</button><button id="nej">Annuller</button></div></div>
+<script src="motor.js"></script>
+<script>
+{
+const $ = i => document.getElementById(i), NOEGLE = "managerspil-draft-v1";
+const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (cls) e.className = cls; return e; };
+const norm = s => s.toLowerCase().replace(/ø/g, "o").replace(/æ/g, "ae").replace(/ı/g, "i").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const POS = { D: "Forsvar", M: "Midtbane", F: "Angreb", G: "GK-hold", K: "Manager" };
+const URL_ = "https://spihvuokluprvafmchvn.supabase.co/rest/v1/rpc/managerdraft_", NOEGLE_PUB = "sb_publishable_fM3h4M39GRMD7ZpA0x7XWQ_tdsOjxii";
+// Det personlige link ender på #<kode>. Uden kode kører siden som prøveversion i browseren.
+const kode = /^#[0-9a-f]{32}$/.test(location.hash) ? location.hash.slice(1) : null;
+let t = { managere: Array.from({ length: 11 }, (_, i) => "Manager " + (i + 1)), startet: false, valg: [], arrangoer: true, mig: -1 };
+const gem = () => { try { localStorage.setItem(NOEGLE, JSON.stringify(t)); } catch {} };
+const lokal = {
+  async hent() { try { const g = JSON.parse(localStorage.getItem(NOEGLE)); if (g?.managere && g?.valg) t = { ...t, ...g }; } catch {} return true; },
+  async vaelg(id) { const f = Motor.fejl(t, id, kendt); if (!f) { t.valg.push({ id }); gem(); } return f; },
+  async fortryd() { t.valg.pop(); gem(); },
+  async opsaet(liste) { t.managere = liste.map(x => x.navn); gem(); },
+  async start() { t.startet = true; gem(); },
+  async nulstil() { t.valg = []; t.startet = false; gem(); }
+};
+async function rpc(navn, data) {
+  const r = await fetch(URL_ + navn, { method: "POST", headers: { "Content-Type": "application/json", apikey: NOEGLE_PUB }, body: JSON.stringify({ p_kode: kode, ...data }), signal: AbortSignal.timeout(10000) });
+  if (!r.ok) throw new Error("Serveren svarede ikke rigtigt"); return r.status === 204 ? null : r.json();
+}
+let version = 0;
+const faelles = {
+  // Returnerer true, når der er noget nyt at vise
+  async hent() {
+    const s = await rpc("hent", { p_version: version });
+    if (s.fejl) throw Object.assign(new Error(s.fejl), { stop: true });
+    if (!s.valg || s.version < version) return false;
+    version = s.version; t = { ...s, managere: s.managere.map(x => x.navn), fuld: s.managere }; return true;
+  },
+  vaelg: id => rpc("vaelg", { p_nr: t.valg.length, p_id: id }),
+  fortryd: () => rpc("fortryd", { p_nr: t.valg.length }),
+  opsaet: liste => rpc("opsaet", { p_managere: liste }),
+  start: () => rpc("start", { p_mulige: [...ting.keys()] }),
+  nulstil: () => rpc("nulstil", {})
+};
+const lager = kode ? faelles : lokal;
+const minTur = () => t.arrangoer || (!Motor.faerdig(t) && Motor.tur(t.valg.length, t.managere.length).m === t.mig);
+let travl = false;
+function sig(txt) { $("svar").textContent = txt || ""; $("svar").hidden = !txt; }
+// Al skrivning går gennem her: én ad gangen, og siden viser altid lagerets svar bagefter.
+async function goer(f) {
+  if (travl) return false; travl = true; sig("");
+  let ok = false;
+  try { const fejl = await f(); ok = !fejl; if (kode) await lager.hent(); if (fejl) sig(fejl); }
+  catch (e) { sig(e.stop ? e.message : "Ingen forbindelse. Tjek på brættet, om valget kom med, og prøv igen."); }
+  travl = false; vis(); return ok;
+}
+const opsaetning = () => t.managere.map((navn, i) => ({ id: t.fuld?.[i].id, navn }));
+const ting = new Map(); let valgt = null, bekraeft = null, foelg = true;
+const kendt = id => ting.has(id);
+
+function visOpsaet() {
+  $("raekke").replaceChildren(...t.managere.map((navn, i) => {
+    const li = el("li"), ret = f => goer(() => { const l = opsaetning(); f(l); return lager.opsaet(l); });
+    const knap = (txt, lab, f, fra) => { const b = el("button", txt); b.setAttribute("aria-label", lab + " " + navn); b.disabled = fra; b.onclick = () => ret(f); return b; };
+    const byt = j => l => { [l[i], l[j]] = [l[j], l[i]]; };
+    const inp = el("input"); inp.value = navn; inp.maxLength = 24; inp.setAttribute("aria-label", "Navn på nr. " + (i + 1));
+    inp.onchange = () => { const x = inp.value.trim(); if (x && !t.managere.includes(x)) ret(l => { l[i].navn = x; }); else inp.value = navn; };
+    li.append(el("span", i + 1, "n"), inp, knap("↑", "Flyt op:", byt(i - 1), i === 0), knap("↓", "Flyt ned:", byt(i + 1), i === t.managere.length - 1), knap("Fjern", "Fjern", l => l.splice(i, 1), t.managere.length < 3));
+    return li;
+  }));
+}
+function visLinks() {
+  $("linkSek").hidden = !(kode && t.arrangoer); if ($("linkSek").hidden) return;
+  $("links").replaceChildren(...t.fuld.map(x => {
+    const li = el("li"), b = el("button", "Kopiér link"), url = location.href.split("#")[0] + "#" + x.kode;
+    b.setAttribute("aria-label", "Kopiér link til " + x.navn);
+    b.onclick = async () => { try { await navigator.clipboard.writeText(url); b.textContent = "Kopieret"; } catch { b.replaceWith(el("small", url)); } };
+    li.append(el("div", x.navn), b); return li;
+  }));
+}
+function visListe() {
+  const slut = Motor.faerdig(t); $("vaelg").hidden = slut; if (slut) return;
+  const st = Motor.status(t);
+  $("hvad").textContent = st.andre >= 19 ? "Vælg en manager" : st.andre === 17 && !st.gk ? "Vælg et GK-hold" : st.klub ? "Vælg spiller" + (st.andre < 18 ? " eller GK-hold" : " til tribunen") : st.andre < 18 ? "Vælg spiller, GK-hold eller manager" : "Vælg manager eller spiller til tribunen";
+  const maa = minTur(), nu = t.managere[Motor.tur(t.valg.length, t.managere.length).m];
+  $("vent").hidden = maa; $("vent").textContent = `Venter på ${nu}. Du kan søge imens, og knapperne åbner, når det er din tur.`;
+  const q = norm($("soeg").value).split(" ").filter(Boolean), p = $("pos").value, l = $("land").value, ud = []; let n = 0;
+  for (const x of ting.values()) {
+    if (p && x.pos !== p || l && x.land !== l || !q.every(o => x.s.includes(o)) || Motor.fejl(t, x.id, kendt, st)) continue;
+    if (++n <= 50) ud.push(x);
+  }
+  $("liste").replaceChildren(...ud.map(x => {
+    const li = el("li"), d = el("div"), b = el("button", "Vælg");
+    d.append(el("b", x.navn), el("br"), el("small", [x.klub, POS[x.pos], x.land].filter(Boolean).join(" · "), "mut"));
+    b.disabled = !maa; b.setAttribute("aria-label", "Vælg " + navnPaa(x.id)); b.onclick = () => { valgt = x.id; bekraeft = null; sig(""); visBar(); $("ja").focus(); };
+    li.append(d, b); return li;
+  }));
+  $("flereTxt").textContent = n > 50 ? `Viser 50 af ${n}. Søg for at finde flere.` : n ? "" : "Ingen ledige passer til søgningen.";
+}
+function visHold() {
+  const s = $("hvem"), nu = Motor.faerdig(t) ? 0 : Motor.tur(t.valg.length, t.managere.length).m, m = !foelg ? +s.value : t.mig >= 0 ? t.mig : nu;
+  s.replaceChildren(...t.managere.map((x, i) => { const o = el("option", x); o.value = i; return o; })); s.value = m;
+  const h = Motor.hold(t, m);
+  $("hold").replaceChildren(...(h.length ? h.map(v => {
+    const x = ting.get(v.id), li = el("li"), d = el("div");
+    d.append(el("b", x?.navn ?? v.id), el("br"), el("small", [x?.klub, POS[x?.pos], v.plads === "tribune" && "på tribunen"].filter(Boolean).join(" · "), "mut"));
+    li.append(el("span", v.runde, "n"), d); return li;
+  }) : [el("li", "Ingen valg endnu", "mut")]));
+}
+const navnPaa = id => { const x = ting.get(id); return !x ? id : x.pos === "G" ? x.navn + " (GK)" : x.pos === "K" ? x.navn + " (manager)" : x.navn; };
+function visBraet() {
+  const n = t.managere.length, th = el("thead"), tb = el("tbody"), r0 = el("tr");
+  r0.append(el("th", "Nr."), ...t.managere.map(x => el("th", x))); th.append(r0);
+  for (let r = 1; r <= Motor.RUNDER; r++) {
+    const tr = el("tr"); tr.append(el("th", r));
+    for (let m = 0; m < n; m++) {
+      const i = (r - 1) * n + (r % 2 ? m : n - 1 - m), v = t.valg[i];
+      tr.append(el("td", v ? navnPaa(v.id) : i === t.valg.length ? "Har tur" : "", i === t.valg.length ? "nu" : ""));
+    }
+    tb.append(tr);
+  }
+  $("braet").replaceChildren(th, tb);
+}
+function visBar() {
+  $("bar").hidden = !valgt && !bekraeft; if ($("bar").hidden) return;
+  $("barTxt").textContent = bekraeft ? bekraeft.txt : `${t.managere[Motor.tur(t.valg.length, t.managere.length).m]} vælger ${navnPaa(valgt)}`;
+}
+function vis() {
+  const slut = Motor.faerdig(t), n = t.managere.length;
+  $("opsaet").hidden = t.startet || !t.arrangoer; $("spil").hidden = !t.startet; $("koe").hidden = !t.startet || slut;
+  if (valgt && (!t.startet || !minTur() || Motor.fejl(t, valgt, kendt))) { valgt = null; sig("Dit valg er ikke længere muligt. Vælg igen."); }
+  const mig = !slut && t.startet && t.mig >= 0 && minTur();
+  document.title = mig ? "Din tur! Live draft" : "Managerspil live draft";
+  $("mrk").hidden = !!kode && !t.arrangoer; $("mrk").textContent = kode ? "Du er arrangør og kan vælge for alle" : "Prøveversion: valgene gemmes kun i denne browser";
+  $("auto").hidden = !!kode; $("fortryd").hidden = $("forfra").hidden = !t.arrangoer;
+  visBar(); visLinks();
+  if (!t.startet) { $("titel").textContent = "Live draft"; $("under").textContent = `${n} managere, ${Motor.RUNDER} runder: 18 valg til truppen, én klub som manager i en valgfri runde og en spiller på tribunen.${t.arrangoer ? "" : ` Hej ${t.managere[t.mig]}. Vent her, til arrangøren starter draften.`}`; return visOpsaet(); }
+  const nu = Motor.tur(t.valg.length, n);
+  $("titel").textContent = slut ? "Draften er slut" : mig ? "Din tur" : `${t.managere[nu.m]} har tur`;
+  $("under").textContent = slut ? `${t.valg.length} valg er foretaget.` : `Runde ${nu.runde} af ${Motor.RUNDER}, valg ${t.valg.length + 1} af ${Motor.antal(t)}`;
+  $("koe").replaceChildren(...Array.from({ length: Math.min(8, Motor.antal(t) - t.valg.length) }, (_, i) => el("span", t.managere[Motor.tur(t.valg.length + i, n).m])));
+  $("fortryd").disabled = !t.valg.length; $("auto").disabled = slut;
+  visListe(); visHold(); visBraet();
+}
+const spoerg = (txt, f) => () => { valgt = null; bekraeft = { txt, f }; sig(""); visBar(); $("ja").focus(); };
+$("ny").onsubmit = async e => { e.preventDefault(); const x = $("nyt").value.trim(); if (x && !t.managere.includes(x) && await goer(() => lager.opsaet([...opsaetning(), { navn: x }]))) $("nyt").value = ""; };
+$("start").onclick = async () => { if (await goer(() => lager.start())) scrollTo(0, 0); };
+$("ja").onclick = async () => {
+  if (travl) return; const id = valgt, b = bekraeft; valgt = bekraeft = null; visBar();
+  if (b) return goer(b.f);
+  if (await goer(() => lager.vaelg(id))) { $("soeg").value = ""; foelg = true; vis(); scrollTo(0, 0); }
+};
+$("nej").onclick = () => { valgt = bekraeft = null; visBar(); };
+$("fortryd").onclick = spoerg("Fortryd det sidste valg?", () => lager.fortryd());
+$("forfra").onclick = spoerg("Slet alle valg og start forfra?", () => { foelg = true; return lager.nulstil(); });
+$("auto").onclick = () => { valgt = bekraeft = null; const st = Motor.status(t), m = [...ting.keys()].filter(i => !Motor.fejl(t, i, kendt, st)); return goer(() => lager.vaelg(m[Math.random() * m.length | 0])); };
+$("kopi").onclick = async () => {
+  const txt = t.managere.map((navn, m) => navn + "\n" + Motor.hold(t, m).map(v => { const x = ting.get(v.id); return `${v.runde}. ${navnPaa(v.id)}${x?.klub ? ", " + x.klub : ""}${v.plads === "tribune" ? " (tribune)" : ""}`; }).join("\n")).join("\n\n");
+  try { await navigator.clipboard.writeText(txt); sig("Resultatet er kopieret"); } catch { sig("Kunne ikke kopiere i denne browser"); }
+};
+$("soeg").oninput = $("pos").onchange = $("land").onchange = visListe;
+$("hvem").onchange = () => { foelg = false; visHold(); };
+
+fetch("data/spillere.json").then(r => { if (!r.ok) throw 0; return r.json(); }).then(async d => {
+  const k = new Map(d.klubber.map(x => [x.id, x]));
+  const ind = x => ting.set(x.id, { ...x, s: norm([x.navn, x.klub].join(" ")) });
+  for (const s of d.spillere) { const c = k.get(s.klub); ind({ id: s.id, navn: s.navn, pos: s.pos, klub: c.navn, land: c.land }); }
+  for (const c of d.klubber) { ind({ id: "g:" + c.id, navn: c.navn, pos: "G", land: c.land }); ind({ id: "m:" + c.id, navn: c.navn, pos: "K", land: c.land }); }
+  $("land").append(...[...new Set(d.klubber.map(x => x.land))].sort((a, b) => a.localeCompare(b, "da")).map(x => el("option", x)));
+  $("kilde").textContent = `${d.spillere.length} spillere fra ${d.klubber.length} klubber, hentet fra ESPN ${d.hentet.split("-").reverse().join(".")}. Positionerne er ESPN's grove inddeling, ikke soccerways.`;
+  let brudt = false, vist = false;
+  async function foelgMed() {
+    try {
+      if (!travl) { const nyt = await lager.hent(); if (brudt) { brudt = false; sig(""); } if (nyt || !vist) { vist = true; vis(); } }
+    } catch (e) {
+      if (e.stop) { $("titel").textContent = "Linket virker ikke"; $("under").textContent = "Bed arrangøren om at sende dit personlige link igen."; return; }
+      brudt = true; sig("Ingen forbindelse. Prøver igen.");
+    }
+    if (kode) setTimeout(foelgMed, document.hidden ? 10000 : 2000);
+  }
+  await foelgMed();
+}).catch(() => { $("under").textContent = "Spillerlisten kunne ikke hentes. Genindlæs siden."; });
+addEventListener("hashchange", () => location.reload());
+}
+</script></body></html>
