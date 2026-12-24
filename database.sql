@@ -1,6 +1,6 @@
 -- Live-draftens database (Supabase-projektet "Claude", skema managerdraft).
 -- Samlet udgave af de migrationer, hvis navne begynder med managerdraft_.
--- Tabellerne er lukkede. Siden kan kun kalde de seks funktioner, og hver kræver en personlig kode.
+-- Tabellerne er lukkede. Siden kan kun kalde funktionerne public.managerdraft_*, og hver kræver en personlig kode.
 create schema managerdraft;
 revoke all on schema managerdraft from public, anon, authenticated;
 
@@ -42,6 +42,48 @@ alter table managerdraft.manager enable row level security;
 alter table managerdraft.mulig enable row level security;
 alter table managerdraft.valg enable row level security;
 
+-- ===== Vinterdraft og overførsel til sæsonappen =====
+-- Samme draft og samme personlige links. visning afgør, om alle ser sommer- eller vinterdraften.
+alter table managerdraft.draft
+  add column proeve boolean not null default false,       -- testdraft: kan aldrig overføres til sæsonappen
+  add column visning text not null default 'sommer' check (visning in ('sommer', 'vinter')),
+  add column overfoert timestamptz,
+  add column v_startet boolean not null default false,
+  add column v_foer jsonb,                                 -- trupperne, da vinterdraften startede: {"<manager_id>": [spiller]}
+  add column v_overfoert timestamptz;
+alter table managerdraft.manager add column v_stilling int, add column v_sidste int;  -- tom = samme rækkefølge som plads
+alter table managerdraft.mulig add column navn text, add column klub text, add column pos text;
+create table managerdraft.v_mulig (
+  draft_id int not null references managerdraft.draft on delete cascade,
+  id text not null check (id ~ '^(s|g:k)[0-9]{1,12}$'),
+  navn text not null, klub text not null, pos text not null check (pos in ('G', 'D', 'M', 'F')),
+  primary key (draft_id, id)
+);
+-- Trupperne lige nu. manager_id er tom, når spilleren er afgivet. Nøglen sikrer, at ingen kan stå hos to managere.
+create table managerdraft.v_trup (
+  draft_id int not null references managerdraft.draft on delete cascade,
+  id text not null,
+  manager_id int references managerdraft.manager,
+  navn text not null, klub text, pos text not null check (pos in ('G', 'D', 'M', 'F')),
+  tribune boolean not null default false,
+  primary key (draft_id, id)
+);
+create index on managerdraft.v_trup (manager_id);
+create table managerdraft.v_valg (
+  draft_id int not null references managerdraft.draft on delete cascade,
+  nr int not null,
+  manager_id int not null references managerdraft.manager,
+  art text not null check (art in ('valg', 'pas', 'stop', 'auto')),  -- stop = færdig for i dag, auto = sprunget over bagefter
+  ind text, ud text, tribune boolean,
+  tid timestamptz not null default now(),
+  primary key (draft_id, nr),
+  check ((art = 'valg') = (ind is not null and ud is not null))
+);
+create index on managerdraft.v_valg (manager_id);
+alter table managerdraft.v_mulig enable row level security;
+alter table managerdraft.v_trup enable row level security;
+alter table managerdraft.v_valg enable row level security;
+
 create function managerdraft.hvem(p_kode text, out draft_id int, out manager_id int, out arrangoer boolean)
 language sql stable set search_path = '' as $$
   select d.id, null::int, true from managerdraft.draft d where d.kode = p_kode
@@ -58,21 +100,30 @@ begin
   if h.draft_id is null then return jsonb_build_object('fejl', 'Linket er ikke gyldigt'); end if;
   select * into d from managerdraft.draft where id = h.draft_id;
   if d.version = p_version then return jsonb_build_object('version', d.version); end if;
-  return jsonb_build_object('version', d.version, 'startet', d.startet, 'arrangoer', h.arrangoer,
+  return jsonb_build_object('version', d.version, 'type', d.visning, 'proeve', d.proeve, 'startet', case when d.visning = 'vinter' then d.v_startet else d.startet end,
+    'overfoert', case when d.visning = 'vinter' then d.v_overfoert else d.overfoert end, 'arrangoer', h.arrangoer,
     'mig', (select count(*) from managerdraft.manager a join managerdraft.manager b on b.id = h.manager_id
             where a.draft_id = d.id and a.plads < b.plads) - case when h.manager_id is null then 1 else 0 end,
     'managere', (select jsonb_agg(case when h.arrangoer then jsonb_build_object('navn', navn, 'id', id, 'kode', kode, 'mail', mail)
                  else jsonb_build_object('navn', navn) end order by plads) from managerdraft.manager where draft_id = d.id),
-    'valg', (select coalesce(jsonb_agg(jsonb_build_object('id', id) order by nr), '[]') from managerdraft.valg where draft_id = d.id));
+    'valg', case when d.visning = 'vinter' then (select coalesce(jsonb_agg(jsonb_build_object('art', v.art, 'ind', v.ind, 'ud', v.ud, 'navn', x.navn, 'klub', x.klub, 'pos', x.pos) order by v.nr), '[]')
+        from managerdraft.v_valg v left join managerdraft.v_trup x on x.draft_id = v.draft_id and x.id = v.ind where v.draft_id = d.id)
+      else (select coalesce(jsonb_agg(jsonb_build_object('id', v.id, 'navn', x.navn, 'klub', x.klub, 'pos', x.pos) order by v.nr), '[]')
+        from managerdraft.valg v left join managerdraft.mulig x on x.draft_id = v.draft_id and x.id = v.id where v.draft_id = d.id) end)
+    || case when d.visning = 'sommer' then '{}'::jsonb else  -- rækkefølgerne er numre på managerne i listen ovenfor, bedste først
+      (select jsonb_build_object('stilling', jsonb_agg(nr order by v_stilling nulls last, nr), 'sidste', jsonb_agg(nr order by v_sidste nulls last, nr),
+        'trupper', jsonb_agg(coalesce(d.v_foer->(id::text), '[]') order by nr))
+       from (select id, v_stilling, v_sidste, row_number() over (order by plads) - 1 nr from managerdraft.manager where draft_id = d.id) q) end;
 end $$;
 
 create function public.managerdraft_vaelg(p_kode text, p_nr int, p_id text) returns text
 language plpgsql security definer set search_path = '' as $$
-declare h record; d managerdraft.draft; n int; nr0 int; pl int; tur int; er_gk boolean; antal int; gk int;
+declare h record; d managerdraft.draft; n int; nr0 int; pl int; tur int; er_gk boolean; antal int; gk int; f int; dm int; ps text;
 begin
   select * into h from managerdraft.hvem(p_kode);
   if h.draft_id is null then return 'Linket er ikke gyldigt'; end if;
   select * into d from managerdraft.draft where id = h.draft_id for update;
+  if d.visning <> 'sommer' then return 'Arrangøren har skiftet til vinterdraften. Genindlæs siden.'; end if;
   if not d.startet then return 'Draften er ikke startet'; end if;
   select count(*) into n from managerdraft.manager where draft_id = d.id;
   select count(*) into nr0 from managerdraft.valg where draft_id = d.id;
@@ -87,9 +138,18 @@ begin
   er_gk := p_id like 'g:%';
   if exists (select 1 from managerdraft.valg where draft_id = d.id and id = p_id) then
     return case when er_gk then 'Målmanden er taget' else 'Spilleren er taget' end; end if;
-  select count(*), count(*) filter (where id like 'g:%') into antal, gk from managerdraft.valg where manager_id = tur;
+  -- Er listen fra en ældre udgave uden positioner, tæller alle spillere som forsvar, så ingen spærres med urette
+  select coalesce(pos, case when er_gk then 'G' else 'D' end) into ps from managerdraft.mulig where draft_id = d.id and id = p_id;
+  select count(*), count(*) filter (where q.p = 'G'), count(*) filter (where q.p = 'D'), count(*) filter (where q.p in ('D', 'M')) into antal, gk, f, dm
+    from (select coalesce(m.pos, case when m.id like 'g:%' then 'G' else 'D' end) p from managerdraft.valg v join managerdraft.mulig m on m.draft_id = v.draft_id and m.id = v.id where v.manager_id = tur) q;
   if antal = 18 and er_gk then return 'Tribunepladsen er til en spiller';
-  elsif antal = 17 and gk = 0 and not er_gk then return 'Du mangler en målmand, og den skal være blandt de første 18';
+  end if;
+  if antal < 18 then  -- de 18 skal kunne stille et hold: mindst 1 målmand, 3 forsvarsspillere og højst 3 angribere
+    gk := gk + (ps = 'G')::int; f := f + (ps = 'D')::int; dm := dm + (ps in ('D', 'M'))::int;
+    if greatest(0, 1 - gk) + greatest(0, 3 - f, 7 - dm) > 17 - antal then
+      return case when gk = 0 then 'Du mangler en målmand, og den skal være blandt de første 18' when f < 3 then 'Resten af truppen skal være forsvarsspillere, så du har mindst tre'
+        else 'Resten af truppen skal være forsvars- eller midtbanespillere, så du kan stille et hold' end;
+    end if;
   end if;
   insert into managerdraft.valg (draft_id, nr, manager_id, id) values (d.id, nr0, tur, p_id);
   update managerdraft.draft set version = version + 1 where id = d.id;
@@ -98,10 +158,23 @@ end $$;
 
 create function public.managerdraft_fortryd(p_kode text, p_nr int) returns text
 language plpgsql security definer set search_path = '' as $$
-declare d managerdraft.draft; c int;
+declare d managerdraft.draft; c int; v managerdraft.v_valg;
 begin
   select * into d from managerdraft.draft where kode = p_kode for update;
   if d.id is null then return 'Kun arrangøren kan fortryde'; end if;
+  if (case when d.visning = 'sommer' then d.overfoert else d.v_overfoert end) is not null then return 'Resultatet er overført til sæsonappen og kan ikke fortrydes her'; end if;
+  if d.visning = 'vinter' then
+    select count(*) into c from managerdraft.v_valg where draft_id = d.id;
+    if c = 0 or p_nr is distinct from c then return 'Der er kommet et nyt valg, prøv igen'; end if;
+    select * into v from managerdraft.v_valg where draft_id = d.id and art <> 'auto' order by nr desc limit 1;
+    if v.art = 'valg' then
+      update managerdraft.v_trup set manager_id = null, tribune = false where draft_id = d.id and id = v.ind;
+      update managerdraft.v_trup set manager_id = v.manager_id, tribune = v.tribune where draft_id = d.id and id = v.ud;
+    end if;
+    delete from managerdraft.v_valg where draft_id = d.id and nr >= v.nr;
+    update managerdraft.draft set version = version + 1 where id = d.id;
+    return null;
+  end if;
   select count(*) into c from managerdraft.valg where draft_id = d.id;
   if c = 0 or p_nr is distinct from c then return 'Der er kommet et nyt valg, prøv igen'; end if;
   delete from managerdraft.valg where draft_id = d.id and nr = c - 1;
@@ -117,7 +190,7 @@ declare d managerdraft.draft; x jsonb; i int := 0; ny text; gl text;
 begin
   select * into d from managerdraft.draft where kode = p_kode for update;
   if d.id is null then return 'Kun arrangøren kan ændre opsætningen'; end if;
-  if d.startet then return 'Draften er startet'; end if;
+  if d.startet or d.v_startet then return 'Draften er startet'; end if;
   if jsonb_typeof(p_managere) is distinct from 'array' or jsonb_array_length(p_managere) not between 1 and 20 then
     return 'Der skal være mellem 1 og 20 managere'; end if;
   if exists (select 1 from jsonb_array_elements(p_managere) e where coalesce(btrim(e->>'navn'), '') = '' or length(btrim(e->>'navn')) > 24) then
@@ -146,18 +219,25 @@ begin
 exception when unique_violation then return 'Mailadressen bruges allerede af en anden manager';
 end $$;
 
-create function public.managerdraft_start(p_kode text, p_mulige text[]) returns text
+-- p_liste: [{"id":"s123","navn":"...","klub":"...","pos":"D"}]. p_mulige er kun til ældre udgaver af siden.
+create function public.managerdraft_start(p_kode text, p_mulige text[] default null, p_liste jsonb default null) returns text
 language plpgsql security definer set search_path = '' as $$
 declare d managerdraft.draft;
 begin
   select * into d from managerdraft.draft where kode = p_kode for update;
   if d.id is null then return 'Kun arrangøren kan starte draften'; end if;
-  if d.startet then return 'Draften er startet'; end if;
+  if d.startet and d.visning = 'sommer' then return 'Draften er startet'; end if;
   if exists (select 1 from managerdraft.manager where draft_id = d.id and mail is null) then
     return 'Alle managere skal have en mailadresse, før draften kan starte'; end if;
-  if coalesce(cardinality(p_mulige), 0) not between 100 and 20000 then return 'Spillerlisten mangler'; end if;
+  if coalesce(jsonb_array_length(p_liste), cardinality(p_mulige), 0) not between 100 and 20000 then return 'Spillerlisten mangler'; end if;
+  if d.visning = 'vinter' then
+    if p_liste is null then return 'Genindlæs siden, og prøv igen'; end if;
+    return managerdraft.v_start(d, p_liste);
+  end if;
   delete from managerdraft.mulig where draft_id = d.id;
-  insert into managerdraft.mulig select distinct d.id, u from unnest(p_mulige) u;
+  if p_liste is null then insert into managerdraft.mulig (draft_id, id) select distinct d.id, u from unnest(p_mulige) u;
+  else insert into managerdraft.mulig (draft_id, id, navn, klub, pos)
+    select distinct on (e->>'id') d.id, e->>'id', e->>'navn', e->>'klub', e->>'pos' from jsonb_array_elements(p_liste) e; end if;
   update managerdraft.draft set startet = true, version = version + 1 where id = d.id;
   return null;
 end $$;
@@ -168,8 +248,16 @@ declare d managerdraft.draft;
 begin
   select * into d from managerdraft.draft where kode = p_kode for update;
   if d.id is null then return 'Kun arrangøren kan starte forfra'; end if;
+  if d.visning = 'vinter' then
+    if d.v_startet and d.v_overfoert is null then perform managerdraft.v_laas(d, false); end if;
+    delete from managerdraft.v_valg where draft_id = d.id;
+    delete from managerdraft.v_trup where draft_id = d.id;
+    update managerdraft.draft set v_startet = false, v_foer = null, v_overfoert = null, version = version + 1 where id = d.id;
+    return null;
+  end if;
+  if d.v_startet then return 'Vinterdraften er i gang. Start den forfra først.'; end if;
   delete from managerdraft.valg where draft_id = d.id;
-  update managerdraft.draft set startet = false, version = version + 1 where id = d.id;
+  update managerdraft.draft set startet = false, overfoert = null, version = version + 1 where id = d.id;
   return null;
 end $$;
 
@@ -183,8 +271,194 @@ begin
   return k;
 end $$;
 
+-- Hvem har vintervalg nr. p_nr (fra 0)? Regelsættet: runde 1 sidste i stillingen først, runde 2 førende først,
+-- runde 3 og 5 sommerdraftens rækkefølge bagfra, runde 4 og 6 sommerdraftens rækkefølge forfra.
+create function managerdraft.v_tur(p_draft int, p_nr int) returns int language sql stable set search_path = '' as $$
+  with m as (select id, row_number() over (order by v_stilling nulls last, plads) s, row_number() over (order by v_sidste nulls last, plads) p, count(*) over () n
+    from managerdraft.manager where draft_id = p_draft),
+  r as (select id, n, p_nr / n + 1 runde, case when p_nr / n = 0 then n + 1 - s when p_nr / n = 1 then s when (p_nr / n) % 2 = 0 then n + 1 - p else p end nr from m)
+  select id from r where nr = p_nr % n + 1 and runde <= 6
+$$;
+
+create function public.managerdraft_visning(p_kode text, p_type text) returns text
+language plpgsql security definer set search_path = '' as $$
+declare d managerdraft.draft;
+begin
+  select * into d from managerdraft.draft where kode = p_kode for update;
+  if d.id is null then return 'Kun arrangøren kan skifte draft'; end if;
+  if p_type is null or p_type not in ('sommer', 'vinter') then return 'Ukendt draft'; end if;
+  update managerdraft.draft set visning = p_type, version = version + 1 where id = d.id;
+  return null;
+end $$;
+
+-- Rækkefølgerne som lister af manager-id, bedste først
+create function public.managerdraft_vinter_orden(p_kode text, p_stilling int[], p_sidste int[]) returns text
+language plpgsql security definer set search_path = '' as $$
+declare d managerdraft.draft; ids int[];
+begin
+  select * into d from managerdraft.draft where kode = p_kode for update;
+  if d.id is null then return 'Kun arrangøren kan ændre rækkefølgen'; end if;
+  if d.v_startet then return 'Vinterdraften er startet'; end if;
+  select array_agg(id order by id) into ids from managerdraft.manager where draft_id = d.id;
+  if array(select unnest(p_stilling) order by 1) is distinct from ids or array(select unnest(p_sidste) order by 1) is distinct from ids then return 'Managerne er ændret, prøv igen'; end if;
+  update managerdraft.manager set v_stilling = array_position(p_stilling, id), v_sidste = array_position(p_sidste, id) where draft_id = d.id;
+  update managerdraft.draft set version = version + 1 where id = d.id;
+  return null;
+end $$;
+
+-- Lukker for bytter i sæsonappen, mens vinterdraften er i gang. Returnerer en fejltekst, hvis det ikke kan lade sig gøre.
+create function managerdraft.v_laas(d managerdraft.draft, p boolean) returns text language plpgsql set search_path = '' as $$
+declare f text;
+begin
+  if d.proeve or to_regprocedure('managerhold.vinter_laas(boolean)') is null then return null; end if;
+  execute 'select managerhold.vinter_laas($1)' into f using p;
+  return f;
+end $$;
+
+create function managerdraft.v_start(d managerdraft.draft, p_liste jsonb) returns text
+language plpgsql set search_path = '' as $$
+declare a jsonb; m record; x jsonb; s jsonb; i int := 0; nyid text; navne text; laas text;
+begin
+  if d.v_startet then return 'Vinterdraften er startet'; end if;
+  if to_regprocedure('managerhold.til_draft()') is null then return 'Sæsonappen er ikke klar til vinterdraften endnu'; end if;
+  execute 'select managerhold.til_draft()' into a;
+  if d.proeve then
+    if (select count(*) from managerdraft.manager where draft_id = d.id) > jsonb_array_length(a) then
+      return 'Testdraften kan højst have ' || jsonb_array_length(a) || ' managere om vinteren'; end if;
+  else
+    select string_agg(navn, ', ') into navne from managerdraft.manager where draft_id = d.id
+      and lower(navn) not in (select lower(y->>'navn') from jsonb_array_elements(a) y);
+    if navne is not null then return 'Findes ikke i sæsonappen med samme navn: ' || navne; end if;
+    select string_agg(y->>'navn', ', ') into navne from jsonb_array_elements(a) y
+      where lower(y->>'navn') not in (select lower(navn) from managerdraft.manager where draft_id = d.id);
+    if navne is not null then return 'Har en trup i sæsonappen, men mangler i draften: ' || navne; end if;
+  end if;
+  laas := managerdraft.v_laas(d, true);
+  if laas is not null then return laas; end if;
+  delete from managerdraft.v_mulig where draft_id = d.id;
+  delete from managerdraft.v_trup where draft_id = d.id;
+  insert into managerdraft.v_mulig (draft_id, id, navn, klub, pos)
+    select distinct on (e->>'id') d.id, e->>'id', e->>'navn', e->>'klub', e->>'pos' from jsonb_array_elements(p_liste) e;
+  for m in select * from managerdraft.manager where draft_id = d.id order by plads loop
+    -- I en testdraft får managerne trupperne fra sæsonappen på skift, uanset navn
+    if d.proeve then x := a->i; else select y into x from jsonb_array_elements(a) y where lower(y->>'navn') = lower(m.navn); end if;
+    i := i + 1;
+    for s in select y || '{"pos":"G"}' from jsonb_array_elements(x->'gk') y union all select y from jsonb_array_elements(x->'spillere') y loop
+      -- Find spilleren i den friske liste: på id, så navn og klub, så navn alene, hvis kun én hedder det
+      select id into nyid from managerdraft.v_mulig where draft_id = d.id and id = s->>'id';
+      if nyid is null then select min(id) into nyid from managerdraft.v_mulig where draft_id = d.id and lower(navn) = lower(s->>'navn')
+        and (pos = 'G') = (s->>'pos' = 'G') and (pos = 'G' or lower(klub) = lower(s->>'klub')) having count(*) = 1; end if;
+      if nyid is null then select min(id) into nyid from managerdraft.v_mulig where draft_id = d.id and lower(navn) = lower(s->>'navn')
+        and (pos = 'G') = (s->>'pos' = 'G') having count(*) = 1; end if;
+      if nyid is null or exists (select 1 from managerdraft.v_trup where draft_id = d.id and id = nyid) then
+        nyid := 'u:' || md5(m.id || ' ' || (s->>'navn') || (s->>'pos')); end if;
+      insert into managerdraft.v_trup (draft_id, id, manager_id, navn, klub, pos, tribune)
+        select d.id, nyid, m.id, s->>'navn', coalesce((select klub from managerdraft.v_mulig where draft_id = d.id and id = nyid), s->>'klub'), s->>'pos', coalesce((s->>'tribune')::boolean, false);
+    end loop;
+  end loop;
+  update managerdraft.draft set v_startet = true, version = version + 1, v_foer = (select jsonb_object_agg(q.manager_id, q.l) from
+    (select manager_id, jsonb_agg(jsonb_build_object('id', id, 'navn', navn, 'klub', klub, 'pos', pos, 'tribune', tribune) order by tribune, position(pos in 'GDMF'), navn) l
+     from managerdraft.v_trup where draft_id = d.id group by 1) q) where id = d.id;
+  return null;
+end $$;
+
+-- Vælg p_ind og afgiv p_ud. Uden spillere meldes pas i runden, og med p_stop resten af draften.
+create function public.managerdraft_vinter_vaelg(p_kode text, p_nr int, p_ind text, p_ud text, p_stop boolean default false) returns text
+language plpgsql security definer set search_path = '' as $$
+declare h record; d managerdraft.draft; nr0 int; tur int; u managerdraft.v_trup; n managerdraft.v_mulig; foer record; efter record;
+begin
+  select * into h from managerdraft.hvem(p_kode);
+  if h.draft_id is null then return 'Linket er ikke gyldigt'; end if;
+  select * into d from managerdraft.draft where id = h.draft_id for update;
+  if d.visning <> 'vinter' or not d.v_startet then return 'Vinterdraften er ikke startet'; end if;
+  select count(*) into nr0 from managerdraft.v_valg where draft_id = d.id;
+  tur := managerdraft.v_tur(d.id, nr0);
+  if tur is null then return 'Vinterdraften er slut'; end if;
+  if p_nr is distinct from nr0 then return 'Der er kommet et nyt valg, prøv igen'; end if;
+  if not h.arrangoer and h.manager_id <> tur then return 'Det er ikke din tur'; end if;
+  if p_ind is null and p_ud is null then
+    insert into managerdraft.v_valg (draft_id, nr, manager_id, art) values (d.id, nr0, tur, case when p_stop then 'stop' else 'pas' end);
+  else
+    select * into u from managerdraft.v_trup where draft_id = d.id and id = p_ud and manager_id = tur;
+    if u.id is null then return 'Vælg en spiller fra din egen trup, som du afgiver'; end if;
+    select * into n from managerdraft.v_mulig where draft_id = d.id and id = p_ind;
+    if n.id is null then return 'Ukendt valg'; end if;
+    n.pos := coalesce((select pos from managerdraft.v_trup where draft_id = d.id and id = p_ind), n.pos);  -- sæsonappens position gælder for afgivne spillere
+    if exists (select 1 from managerdraft.v_trup where draft_id = d.id and id = p_ind and manager_id is not null) then
+      return case when n.pos = 'G' then 'Målmanden er taget' else 'Spilleren er taget' end; end if;
+    if exists (select 1 from managerdraft.v_valg where draft_id = d.id and manager_id = tur and ud = p_ind) then return 'Du har selv afgivet den spiller i denne draft'; end if;
+    if u.tribune and n.pos = 'G' then return 'Tribunepladsen er til en spiller'; end if;
+    select count(*) filter (where pos = 'G') g, count(*) filter (where pos = 'D') f, count(*) filter (where pos in ('D', 'M')) dm into foer
+      from managerdraft.v_trup where manager_id = tur and not tribune;
+    select count(*) filter (where pos = 'G') g, count(*) filter (where pos = 'D') f, count(*) filter (where pos in ('D', 'M')) dm into efter
+      from (select pos from managerdraft.v_trup where manager_id = tur and not tribune and id <> u.id union all select n.pos where not u.tribune) q;
+    if efter.g < 1 then return 'Du skal have mindst én målmand i truppen'; end if;
+    if efter.f < least(3, foer.f) then return 'Du skal have mindst tre forsvarsspillere i truppen'; end if;
+    if efter.dm < least(7, foer.dm) then return 'Du skal have mindst syv forsvars- og midtbanespillere for at kunne stille et hold'; end if;
+    update managerdraft.v_trup set manager_id = null, tribune = false where draft_id = d.id and id = u.id;
+    insert into managerdraft.v_trup (draft_id, id, manager_id, navn, klub, pos, tribune) values (d.id, n.id, tur, n.navn, n.klub, n.pos, u.tribune)
+      on conflict (draft_id, id) do update set manager_id = excluded.manager_id, tribune = excluded.tribune;
+    insert into managerdraft.v_valg (draft_id, nr, manager_id, art, ind, ud, tribune) values (d.id, nr0, tur, 'valg', n.id, u.id, u.tribune);
+  end if;
+  loop  -- spring dem over, der har meldt sig færdige
+    nr0 := nr0 + 1; tur := managerdraft.v_tur(d.id, nr0);
+    exit when tur is null or not exists (select 1 from managerdraft.v_valg where draft_id = d.id and manager_id = tur and art = 'stop');
+    insert into managerdraft.v_valg (draft_id, nr, manager_id, art) values (d.id, nr0, tur, 'auto');
+  end loop;
+  update managerdraft.draft set version = version + 1 where id = d.id;
+  return null;
+end $$;
+
+-- Resultatet af den viste draft, som sæsonappen modtager det
+create function managerdraft.resultat(d managerdraft.draft) returns jsonb
+language sql stable set search_path = '' as $$
+  with alle as (
+    select v.manager_id, m.id, m.navn, m.klub, m.pos, v.nr >= 18 * (select count(*) from managerdraft.manager where draft_id = d.id) tribune, v.nr
+      from managerdraft.valg v join managerdraft.mulig m on m.draft_id = v.draft_id and m.id = v.id where v.draft_id = d.id and d.visning = 'sommer'
+    union all
+    select manager_id, id, navn, klub, pos, tribune, position(pos in 'GDMF') from managerdraft.v_trup where draft_id = d.id and manager_id is not null and d.visning = 'vinter')
+  select jsonb_build_object('draft', d.id, 'type', d.visning, 'test', d.proeve,
+    'valg', case when d.visning = 'sommer' then (select jsonb_agg(jsonb_build_object('nr', v.nr, 'runde', v.nr / (select count(*) from managerdraft.manager where draft_id = d.id) + 1, 'manager', a.navn, 'navn', m.navn) order by v.nr)
+        from managerdraft.valg v join managerdraft.manager a on a.id = v.manager_id join managerdraft.mulig m on m.draft_id = v.draft_id and m.id = v.id where v.draft_id = d.id)
+      else (select coalesce(jsonb_agg(jsonb_build_object('nr', v.nr, 'runde', v.nr / (select count(*) from managerdraft.manager where draft_id = d.id) + 1, 'manager', a.navn, 'navn', i.navn, 'ud', u.navn) order by v.nr), '[]')
+        from managerdraft.v_valg v join managerdraft.manager a on a.id = v.manager_id join managerdraft.v_trup i on i.draft_id = v.draft_id and i.id = v.ind join managerdraft.v_trup u on u.draft_id = v.draft_id and u.id = v.ud where v.draft_id = d.id) end,
+    'managere', jsonb_agg(jsonb_build_object('navn', a.navn, 'kode', a.kode,
+      'gk', (select coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'navn', x.navn) order by nr), '[]') from alle x where x.manager_id = a.id and pos = 'G'),
+      'spillere', (select coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'navn', x.navn, 'klub', klub, 'pos', pos, 'tribune', tribune) order by nr, x.navn), '[]') from alle x where x.manager_id = a.id and pos <> 'G'))
+    || case when d.visning = 'sommer' then '{}'::jsonb else jsonb_build_object(
+      'foer', (select jsonb_agg(f->>'navn') from jsonb_array_elements(d.v_foer->(a.id::text)) f),
+      'ind', (select coalesce(jsonb_agg(navn), '[]') from alle where manager_id = a.id and alle.id not in (select f->>'id' from jsonb_array_elements(d.v_foer->(a.id::text)) f)),
+      'ud', (select coalesce(jsonb_agg(f->>'navn'), '[]') from jsonb_array_elements(d.v_foer->(a.id::text)) f where f->>'id' not in (select x.id from alle x where x.manager_id = a.id))) end
+    order by a.plads)) from managerdraft.manager a where a.draft_id = d.id
+$$;
+
+-- Uden p_bekraeft vises kun, hvad der vil ske
+create function public.managerdraft_overfoer(p_kode text, p_bekraeft boolean) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare d managerdraft.draft; svar jsonb; n int;
+begin
+  select * into d from managerdraft.draft where kode = p_kode for update;
+  if d.id is null then return '{"fejl":"Kun arrangøren kan overføre resultatet"}'; end if;
+  if d.proeve then return '{"fejl":"Det er en testdraft, så resultatet kan ikke overføres til sæsonappen"}'; end if;
+  if (case when d.visning = 'sommer' then d.overfoert else d.v_overfoert end) is not null then return '{"fejl":"Resultatet er allerede overført"}'; end if;
+  select count(*) into n from managerdraft.manager where draft_id = d.id;
+  if (case when d.visning = 'sommer' then (select count(*) from managerdraft.valg where draft_id = d.id) < 19 * n
+     else not d.v_startet or (select count(*) from managerdraft.v_valg where draft_id = d.id) < 6 * n end) then return '{"fejl":"Draften er ikke slut endnu"}'; end if;
+  if d.visning = 'sommer' and exists (select 1 from managerdraft.mulig where draft_id = d.id and navn is null) then return '{"fejl":"Draften blev startet på en ældre udgave af siden og kan ikke overføres"}'; end if;
+  if to_regprocedure('managerhold.modtag_draft(jsonb,boolean)') is null then return '{"fejl":"Sæsonappen er ikke klar til at modtage resultatet endnu"}'; end if;
+  execute 'select managerhold.modtag_draft($1, $2)' into svar using managerdraft.resultat(d), coalesce(p_bekraeft, false);
+  if p_bekraeft and svar->>'fejl' is null then
+    update managerdraft.draft set version = version + 1, overfoert = case when visning = 'sommer' then now() else overfoert end,
+      v_overfoert = case when visning = 'vinter' then now() else v_overfoert end where id = d.id;
+  end if;
+  return svar;
+end $$;
+
 revoke all on all functions in schema managerdraft from public, anon, authenticated;
 revoke execute on function public.managerdraft_hent(text,bigint), public.managerdraft_vaelg(text,int,text), public.managerdraft_fortryd(text,int),
-  public.managerdraft_opsaet(text,jsonb), public.managerdraft_start(text,text[]), public.managerdraft_nulstil(text) from public, authenticated;
+  public.managerdraft_opsaet(text,jsonb), public.managerdraft_start(text,text[],jsonb), public.managerdraft_nulstil(text), public.managerdraft_visning(text,text),
+  public.managerdraft_vinter_orden(text,int[],int[]), public.managerdraft_vinter_vaelg(text,int,text,text,boolean), public.managerdraft_overfoer(text,boolean)
+  from public, authenticated;
 grant execute on function public.managerdraft_hent(text,bigint), public.managerdraft_vaelg(text,int,text), public.managerdraft_fortryd(text,int),
-  public.managerdraft_opsaet(text,jsonb), public.managerdraft_start(text,text[]), public.managerdraft_nulstil(text) to anon;
+  public.managerdraft_opsaet(text,jsonb), public.managerdraft_start(text,text[],jsonb), public.managerdraft_nulstil(text), public.managerdraft_visning(text,text),
+  public.managerdraft_vinter_orden(text,int[],int[]), public.managerdraft_vinter_vaelg(text,int,text,text,boolean), public.managerdraft_overfoer(text,boolean) to anon;
