@@ -25,7 +25,8 @@ input,select{font-weight:500}button{cursor:pointer}button:disabled{opacity:.45;c
 @media(max-width:800px){.cols{grid-template-columns:minmax(0,1fr)}}
 ul,ol{list-style:none;margin:14px 0 0;padding:0}li{display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
 li>div{flex:1;line-height:1.3}li b{font-weight:600}li .n{width:32px;font-size:20px;flex:none}
-#soeg{flex:1 1 200px}
+#soeg{flex:1 1 200px}#raekke li,#links li{flex-wrap:wrap}#raekke input{flex:1 1 210px}#links div{flex:1 1 200px;overflow-wrap:anywhere}#ny input{flex:1 1 210px}
+a.knap{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:8px;font-weight:600;text-decoration:none;background:var(--acc);color:#122017}
 .scroll{overflow-x:auto;margin-top:14px}table{border-collapse:collapse;width:100%;font-size:14px;line-height:1.25}
 th,td{padding:7px 8px;border:1px solid var(--line);text-align:start;vertical-align:top;min-width:104px}th:first-child{min-width:44px;width:44px}
 thead th{background:var(--soft)}td.nu{background:var(--acc);color:#122017;font-weight:600}
@@ -38,13 +39,13 @@ button[aria-pressed=true]{background:light-dark(#0f5132,#f2c230);border-color:tr
 <header><div class="in"><p class="test" id="mrk" hidden></p>
 <h1 id="titel">Live draft</h1><p id="under" class="mut" aria-live="polite">Henter spillerlisten</p><div id="koe" hidden></div></div></header>
 <main>
-<section id="opsaet" class="in" hidden><h2>Rækkefølge i runde 1</h2>
-<p class="mut">Nr. 1 fra sidste sæson øverst, nye deltagere nederst. Rækkefølgen vender i hver runde. </p>
+<section id="opsaet" class="in" hidden><h2>Managere og rækkefølge</h2>
+<p class="mut">Tilføj hver manager med navn og mailadresse. Nr. 1 fra sidste sæson skal stå øverst og nye deltagere nederst. Rækkefølgen vender i hver runde. Kun du kan se mailadresserne.</p>
 <ol id="raekke"></ol>
-<form id="ny" class="row" style="margin-top:14px"><input id="nyt" aria-label="Navn på ny manager" placeholder="Ny manager" maxlength="24"><button>Tilføj</button></form>
+<form id="ny" class="row" style="margin-top:14px"><input id="nyt" aria-label="Navn på ny manager" placeholder="Navn" maxlength="24" required><input id="nymail" type="email" aria-label="Mailadresse på ny manager" placeholder="Mailadresse" maxlength="254" autocomplete="off" required><button>Tilføj manager</button></form>
 <p><button id="start" class="go">Start draften</button></p></section>
-<section id="linkSek" class="in" hidden><details><summary><b>Personlige links til managerne</b></summary>
-<p class="mut">Send hver manager sit eget link. Den, der har linket, kan vælge på managerens vegne, så del det kun med den person.</p><ul id="links"></ul></details></section>
+<section id="linkSek" class="in" hidden><details open><summary><b>Personlige links til managerne</b></summary>
+<p class="mut">Hver manager kan kun vælge til sit eget hold. "Skriv mail" åbner en færdig mail i dit eget mailprogram, og du sender den selv. Send kun linket til den manager, det tilhører, for det giver adgang til at vælge.</p><ul id="links"></ul></details></section>
 <div id="spil" hidden>
 <section class="in cols"><div id="vaelg"><h2 id="hvad"></h2>
 <div id="pos" class="row" role="group" aria-label="Vis" style="margin-top:14px"></div>
@@ -59,7 +60,7 @@ button[aria-pressed=true]{background:light-dark(#0f5132,#f2c230);border-color:tr
 <p class="mut"><small id="kilde"></small></p></div></section></div></main>
 <p id="svar" class="in" role="status" hidden></p>
 <div id="bar" hidden><div class="in row"><div id="barTxt"></div><button id="ja" class="go">Bekræft</button><button id="nej">Annuller</button></div></div>
-<script src="motor.js?v=4"></script>
+<script src="motor.js?v=5"></script>
 <script>
 {
 const $ = i => document.getElementById(i), NOEGLE = "managerspil-draft-v1";
@@ -69,13 +70,13 @@ const POS = { D: "Forsvar", M: "Midtbane", F: "Angreb", G: "Målmand" };
 const URL_ = "https://spihvuokluprvafmchvn.supabase.co/rest/v1/rpc/managerdraft_", NOEGLE_PUB = "sb_publishable_fM3h4M39GRMD7ZpA0x7XWQ_tdsOjxii";
 // Det personlige link ender på #<kode>. Uden kode kører siden som prøveversion i browseren.
 const kode = /^#[0-9a-f]{32}$/.test(location.hash) ? location.hash.slice(1) : null;
-let t = { managere: Array.from({ length: 11 }, (_, i) => "Manager " + (i + 1)), startet: false, valg: [], arrangoer: true, mig: -1 };
+let t = { managere: ["Manager 1"], fuld: [{ navn: "Manager 1" }], startet: false, valg: [], arrangoer: true, mig: -1 };
 const gem = () => { try { localStorage.setItem(NOEGLE, JSON.stringify(t)); } catch {} };
 const lokal = {
-  async hent() { try { const g = JSON.parse(localStorage.getItem(NOEGLE)); if (g?.managere && g?.valg) t = { ...t, ...g }; } catch {} return true; },
+  async hent() { try { const g = JSON.parse(localStorage.getItem(NOEGLE)); if (g?.managere && g?.valg) t = { ...t, fuld: g.managere.map(navn => ({ navn })), ...g }; } catch {} return true; },
   async vaelg(id) { const f = Motor.fejl(t, id, kendt); if (!f) { t.valg.push({ id }); gem(); } return f; },
   async fortryd() { t.valg.pop(); gem(); },
-  async opsaet(liste) { t.managere = liste.map(x => x.navn); gem(); },
+  async opsaet(liste) { t.managere = liste.map(x => x.navn); t.fuld = liste; gem(); },
   async start() { t.startet = true; gem(); },
   async nulstil() { t.valg = []; t.startet = false; gem(); }
 };
@@ -110,29 +111,47 @@ async function goer(f) {
   catch (e) { sig(e.stop ? e.message : "Ingen forbindelse. Tjek på brættet, om valget kom med, og prøv igen."); }
   travl = false; vis(); return ok;
 }
-const opsaetning = () => t.managere.map((navn, i) => ({ id: t.fuld?.[i].id, navn }));
+const opsaetning = () => t.fuld.map(x => ({ id: x.id, navn: x.navn, mail: x.mail ?? "" }));
+// Ændringer i opsætningen udføres i rækkefølge, så ingen går tabt, når man skriver hurtigt
+let sidste = Promise.resolve();
+const iKoe = f => sidste = sidste.then(() => goer(f));
+const gyldigMail = x => /^[^@\s<>",;?&]+@[^@\s<>",;?&]+\.[^@\s<>",;?&]+$/.test(x);
+const mailTaget = (x, i) => t.fuld.some((m, j) => j !== i && (m.mail ?? "").toLowerCase() === x.toLowerCase());
+const mailFejl = (x, i) => !gyldigMail(x) ? "Mailadressen er ikke gyldig" : mailTaget(x, i) ? "Mailadressen bruges allerede af en anden manager" : null;
 const ting = new Map(); let valgt = null, bekraeft = null, foelg = true, filter = "", vises = 50, klubber = [];
 const FILTRE = [["", "Alle"], ["G", "Målmand"], ["D", "Forsvar"], ["M", "Midtbane"], ["F", "Angreb"]];
 const kendt = id => ting.has(id);
 
 function visOpsaet() {
-  $("raekke").replaceChildren(...t.managere.map((navn, i) => {
-    const li = el("li"), ret = f => goer(() => { const l = opsaetning(); f(l); return lager.opsaet(l); });
+  // Behold det felt, man er i gang med, når listen tegnes igen
+  const f = document.activeElement, aktiv = f?.closest?.("#raekke") && f.id ? { id: f.id, v: f.value, foer: f.defaultValue } : null;
+  $("raekke").replaceChildren(...t.fuld.map(({ navn, mail }, i) => {
+    const li = el("li"), ret = f => iKoe(() => { const l = opsaetning(); f(l); return lager.opsaet(l); });
     const knap = (txt, lab, f, fra) => { const b = el("button", txt); b.setAttribute("aria-label", lab + " " + navn); b.disabled = fra; b.onclick = () => ret(f); return b; };
     const byt = j => l => { [l[i], l[j]] = [l[j], l[i]]; };
-    const inp = el("input"); inp.value = navn; inp.maxLength = 24; inp.setAttribute("aria-label", "Navn på nr. " + (i + 1));
+    const felt = (id, v, lab, max) => { const e = el("input"); e.id = id + i; e.defaultValue = v; e.maxLength = max; e.setAttribute("aria-label", `${lab} nr. ${i + 1}`); return e; };
+    const inp = felt("navn", navn, "Navn på", 24), m = felt("mail", mail ?? "", "Mailadresse på", 254);
     inp.onchange = () => { const x = inp.value.trim(); if (x && !t.managere.includes(x)) ret(l => { l[i].navn = x; }); else inp.value = navn; };
-    li.append(el("span", i + 1, "n"), inp, knap("↑", "Flyt op:", byt(i - 1), i === 0), knap("↓", "Flyt ned:", byt(i + 1), i === t.managere.length - 1), knap("Fjern", "Fjern", l => l.splice(i, 1), t.managere.length < 2));
+    m.type = "email"; m.placeholder = "Mailadresse"; m.autocomplete = "off";
+    m.onchange = () => { const x = m.value.trim(), fejl = mailFejl(x, i); if (fejl) return sig(fejl); ret(l => { l[i].mail = x; }); };
+    li.append(el("span", i + 1, "n"), inp, m, knap("↑", "Flyt op:", byt(i - 1), i === 0), knap("↓", "Flyt ned:", byt(i + 1), i === t.fuld.length - 1), knap("Fjern", "Fjern", l => l.splice(i, 1), t.fuld.length < 2));
     return li;
   }));
+  const e = aktiv && $(aktiv.id); if (e) { if (aktiv.v !== aktiv.foer) e.value = aktiv.v; e.focus(); }
 }
 function visLinks() {
   $("linkSek").hidden = !(kode && t.arrangoer); if ($("linkSek").hidden) return;
   $("links").replaceChildren(...t.fuld.map(x => {
-    const li = el("li"), b = el("button", "Kopiér link"), url = location.origin + location.pathname + "#" + x.kode;
+    const li = el("li"), d = el("div"), b = el("button", "Kopiér link"), url = location.origin + location.pathname + "#" + x.kode;
+    d.append(el("b", x.navn), el("br"), el("small", x.mail || "Mangler mailadresse", "mut")); li.append(d);
+    if (x.mail) {
+      const a = el("a", "Skriv mail", "knap"); a.setAttribute("aria-label", "Skriv mail til " + x.navn);
+      a.href = `mailto:${encodeURIComponent(x.mail).replace("%40", "@")}?subject=${encodeURIComponent("Dit link til managerspillets draft")}&body=${encodeURIComponent(`Hej ${x.navn}\r\n\r\nHer er dit personlige link til draften:\r\n${url}\r\n\r\nLinket er kun til dig, og du kan kun vælge til dit eget hold. Åbn det på din telefon, og vent på siden, til draften starter.`)}`;
+      li.append(a);
+    }
     b.setAttribute("aria-label", "Kopiér link til " + x.navn);
     b.onclick = async () => { try { await navigator.clipboard.writeText(url); b.textContent = "Kopieret"; } catch { b.replaceWith(el("small", url)); } };
-    li.append(el("div", x.navn), b); return li;
+    li.append(b); return li;
   }));
 }
 function visListe() {
@@ -202,8 +221,12 @@ function vis() {
   visListe(); visHold(); visBraet();
 }
 const spoerg = (txt, f) => () => { valgt = null; bekraeft = { txt, f }; sig(""); visBar(); $("ja").focus(); };
-$("ny").onsubmit = async e => { e.preventDefault(); const x = $("nyt").value.trim(); if (x && !t.managere.includes(x) && await goer(() => lager.opsaet([...opsaetning(), { navn: x }]))) $("nyt").value = ""; };
-$("start").onclick = async () => { if (await goer(() => lager.start())) scrollTo(0, 0); };
+$("ny").onsubmit = async e => {
+  e.preventDefault(); const navn = $("nyt").value.trim(), mail = $("nymail").value.trim();
+  const fejl = !navn ? "Skriv et navn" : t.managere.includes(navn) ? "Navnet bruges allerede" : mailFejl(mail, -1); if (fejl) return sig(fejl);
+  if (await iKoe(() => lager.opsaet([...opsaetning(), { navn, mail }]))) { $("nyt").value = $("nymail").value = ""; $("nyt").focus(); }
+};
+$("start").onclick = async () => { if (await iKoe(() => t.fuld.some(x => !x.mail) ? "Alle managere skal have en mailadresse, før draften kan starte" : lager.start())) scrollTo(0, 0); };
 $("ja").onclick = async () => {
   if (travl) return; const id = valgt, b = bekraeft; valgt = bekraeft = null; visBar();
   if (b) return goer(b.f);
@@ -231,7 +254,7 @@ $("ryd").onclick = () => { filter = ""; $("soeg").value = $("land").value = ""; 
 $("mere").onclick = () => { vises += 100; visListe(); };
 $("hvem").onchange = () => { foelg = false; visHold(); };
 
-fetch("data/spillere.json?v=4").then(r => { if (!r.ok) throw 0; return r.json(); }).then(async d => {
+fetch("data/spillere.json?v=5").then(r => { if (!r.ok) throw 0; return r.json(); }).then(async d => {
   const k = new Map(d.klubber.map(x => [x.id, x]));
   const ind = x => ting.set(x.id, { ...x, s: norm([x.navn, x.klub].join(" ")) });
   for (const s of d.spillere) { const c = k.get(s.klub); ind({ id: s.id, navn: s.navn, pos: s.pos, klub: c.navn, land: c.land, k: c.id }); }
@@ -254,7 +277,7 @@ fetch("data/spillere.json?v=4").then(r => { if (!r.ok) throw 0; return r.json();
 addEventListener("hashchange", () => location.reload());
 // Browseren kan gemme en gammel udgave af siden. Når version.txt er nyere end VERSION, hentes siden igen på en ny adresse.
 // Ved hver ændring: hæv VERSION, version.txt og ?v= på motor.js og spillere.json til samme tal.
-const VERSION = 4;
+const VERSION = 5;
 async function tjekVersion() {
   try {
     const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" }), ny = r.ok ? parseInt(await r.text(), 10) : 0;

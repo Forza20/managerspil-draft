@@ -16,9 +16,11 @@ create table managerdraft.manager (
   draft_id int not null references managerdraft.draft on delete cascade,
   plads int not null,
   navn text not null check (length(navn) between 1 and 24),
+  mail text check (length(mail) <= 254),  -- kun synlig for arrangøren
   kode text not null unique default encode(extensions.gen_random_bytes(16),'hex')
 );
 create index on managerdraft.manager (draft_id, plads);
+create unique index manager_mail_unik on managerdraft.manager (draft_id, lower(mail));
 create table managerdraft.mulig (
   draft_id int not null references managerdraft.draft on delete cascade,
   id text not null check (id ~ '^(s|g:k)[0-9]{1,12}$'),
@@ -59,7 +61,7 @@ begin
   return jsonb_build_object('version', d.version, 'startet', d.startet, 'arrangoer', h.arrangoer,
     'mig', (select count(*) from managerdraft.manager a join managerdraft.manager b on b.id = h.manager_id
             where a.draft_id = d.id and a.plads < b.plads) - case when h.manager_id is null then 1 else 0 end,
-    'managere', (select jsonb_agg(case when h.arrangoer then jsonb_build_object('navn', navn, 'id', id, 'kode', kode)
+    'managere', (select jsonb_agg(case when h.arrangoer then jsonb_build_object('navn', navn, 'id', id, 'kode', kode, 'mail', mail)
                  else jsonb_build_object('navn', navn) end order by plads) from managerdraft.manager where draft_id = d.id),
     'valg', (select coalesce(jsonb_agg(jsonb_build_object('id', id) order by nr), '[]') from managerdraft.valg where draft_id = d.id));
 end $$;
@@ -107,28 +109,41 @@ begin
   return null;
 end $$;
 
--- p_managere: [{"id":1,"navn":"Lars"},{"navn":"Ny"}] i rækkefølge. Eksisterende beholder deres link.
+-- p_managere: [{"id":1,"navn":"Lars","mail":"lars@eksempel.dk"},{"navn":"Ny","mail":"ny@eksempel.dk"}] i rækkefølge.
+-- Linket hører til mailadressen: skiftes en adresse ud med en anden, får manageren et nyt link, og det gamle holder op med at virke.
 create function public.managerdraft_opsaet(p_kode text, p_managere jsonb) returns text
 language plpgsql security definer set search_path = '' as $$
-declare d managerdraft.draft; x jsonb; i int := 0;
+declare d managerdraft.draft; x jsonb; i int := 0; ny text; gl text;
 begin
   select * into d from managerdraft.draft where kode = p_kode for update;
   if d.id is null then return 'Kun arrangøren kan ændre opsætningen'; end if;
   if d.startet then return 'Draften er startet'; end if;
   if jsonb_typeof(p_managere) is distinct from 'array' or jsonb_array_length(p_managere) not between 1 and 20 then
     return 'Der skal være mellem 1 og 20 managere'; end if;
+  if exists (select 1 from jsonb_array_elements(p_managere) e where coalesce(btrim(e->>'navn'), '') = '' or length(btrim(e->>'navn')) > 24) then
+    return 'Alle managere skal have et navn på højst 24 tegn'; end if;
+  if exists (select 1 from jsonb_array_elements(p_managere) e where btrim(e->>'mail') <> '' and (length(e->>'mail') > 254 or btrim(e->>'mail') !~ '^[^@[:space:]<>",;?&]+@[^@[:space:]<>",;?&]+[.][^@[:space:]<>",;?&]+$')) then
+    return 'Mailadressen er ikke gyldig'; end if;
+  if exists (select 1 from jsonb_array_elements(p_managere) e where btrim(e->>'mail') <> '' group by lower(btrim(e->>'mail')) having count(*) > 1) then
+    return 'Mailadressen bruges allerede af en anden manager'; end if;
   delete from managerdraft.manager m where m.draft_id = d.id
     and not exists (select 1 from jsonb_array_elements(p_managere) e where (e->>'id')::int = m.id);
   for x in select * from jsonb_array_elements(p_managere) loop
+    ny := nullif(btrim(x->>'mail'), '');
     if x->>'id' is null then
-      insert into managerdraft.manager (draft_id, plads, navn) values (d.id, i, btrim(x->>'navn'));
+      insert into managerdraft.manager (draft_id, plads, navn, mail) values (d.id, i, btrim(x->>'navn'), ny);
     else
-      update managerdraft.manager set plads = i, navn = btrim(x->>'navn') where id = (x->>'id')::int and draft_id = d.id;
+      select mail into gl from managerdraft.manager where id = (x->>'id')::int and draft_id = d.id;
+      if not x ? 'mail' then ny := gl; end if;  -- en ældre udgave af siden kender ikke mail
+      update managerdraft.manager set plads = i, navn = btrim(x->>'navn'), mail = ny,
+        kode = case when gl is not null and lower(gl) is distinct from lower(ny) then encode(extensions.gen_random_bytes(16),'hex') else kode end
+        where id = (x->>'id')::int and draft_id = d.id;
     end if;
     i := i + 1;
   end loop;
   update managerdraft.draft set version = version + 1 where id = d.id;
   return null;
+exception when unique_violation then return 'Mailadressen bruges allerede af en anden manager';
 end $$;
 
 create function public.managerdraft_start(p_kode text, p_mulige text[]) returns text
@@ -138,6 +153,8 @@ begin
   select * into d from managerdraft.draft where kode = p_kode for update;
   if d.id is null then return 'Kun arrangøren kan starte draften'; end if;
   if d.startet then return 'Draften er startet'; end if;
+  if exists (select 1 from managerdraft.manager where draft_id = d.id and mail is null) then
+    return 'Alle managere skal have en mailadresse, før draften kan starte'; end if;
   if coalesce(cardinality(p_mulige), 0) not between 100 and 20000 then return 'Spillerlisten mangler'; end if;
   delete from managerdraft.mulig where draft_id = d.id;
   insert into managerdraft.mulig select distinct d.id, u from unnest(p_mulige) u;
@@ -154,6 +171,16 @@ begin
   delete from managerdraft.valg where draft_id = d.id;
   update managerdraft.draft set startet = false, version = version + 1 where id = d.id;
   return null;
+end $$;
+
+-- Opretter en ny draft med én manager og returnerer arrangørens kode. Kan kun kaldes direkte i databasen.
+create function managerdraft.ny_draft(p_navn text, p_mail text) returns text
+language plpgsql set search_path = '' as $$
+declare k text; i int;
+begin
+  insert into managerdraft.draft default values returning id, kode into i, k;
+  insert into managerdraft.manager (draft_id, plads, navn, mail) values (i, 0, p_navn, p_mail);
+  return k;
 end $$;
 
 revoke all on all functions in schema managerdraft from public, anon, authenticated;
