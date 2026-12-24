@@ -1,0 +1,17 @@
+{
+  "id": "/managerspil-draft/oversigt/",
+  "name": "Managerspil",
+  "short_name": "Managerspil",
+  "description": "Stilling, point og draft i managerspillet",
+  "lang": "da",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0c1410",
+  "theme_color": "#0c1410",
+  "icons": [
+    {"src": "ikon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "ikon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "ikon-maske-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
