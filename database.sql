@@ -50,7 +50,8 @@ alter table managerdraft.draft
   add column overfoert timestamptz,
   add column v_startet boolean not null default false,
   add column v_foer jsonb,                                 -- trupperne, da vinterdraften startede: {"<manager_id>": [spiller]}
-  add column v_overfoert timestamptz;
+  add column v_overfoert timestamptz,
+  add column omgang int not null default 1;                -- tæller op, hver gang en draft startes forfra
 alter table managerdraft.manager add column v_stilling int, add column v_sidste int;  -- tom = samme rækkefølge som plads
 alter table managerdraft.mulig add column navn text, add column klub text, add column pos text;
 create table managerdraft.v_mulig (
@@ -252,12 +253,12 @@ begin
     if d.v_startet and d.v_overfoert is null then perform managerdraft.v_laas(d, false); end if;
     delete from managerdraft.v_valg where draft_id = d.id;
     delete from managerdraft.v_trup where draft_id = d.id;
-    update managerdraft.draft set v_startet = false, v_foer = null, v_overfoert = null, version = version + 1 where id = d.id;
+    update managerdraft.draft set v_startet = false, v_foer = null, v_overfoert = null, omgang = omgang + 1, version = version + 1 where id = d.id;
     return null;
   end if;
   if d.v_startet then return 'Vinterdraften er i gang. Start den forfra først.'; end if;
   delete from managerdraft.valg where draft_id = d.id;
-  update managerdraft.draft set startet = false, overfoert = null, version = version + 1 where id = d.id;
+  update managerdraft.draft set startet = false, overfoert = null, omgang = omgang + 1, version = version + 1 where id = d.id;
   return null;
 end $$;
 
@@ -417,7 +418,7 @@ language sql stable set search_path = '' as $$
       from managerdraft.valg v join managerdraft.mulig m on m.draft_id = v.draft_id and m.id = v.id where v.draft_id = d.id and d.visning = 'sommer'
     union all
     select manager_id, id, navn, klub, pos, tribune, position(pos in 'GDMF') from managerdraft.v_trup where draft_id = d.id and manager_id is not null and d.visning = 'vinter')
-  select jsonb_build_object('draft', d.id, 'type', d.visning, 'test', d.proeve,
+  select jsonb_build_object('draft', d.id, 'type', d.visning, 'test', d.proeve, 'omgang', d.omgang,
     'valg', case when d.visning = 'sommer' then (select jsonb_agg(jsonb_build_object('nr', v.nr, 'runde', v.nr / (select count(*) from managerdraft.manager where draft_id = d.id) + 1, 'manager', a.navn, 'navn', m.navn) order by v.nr)
         from managerdraft.valg v join managerdraft.manager a on a.id = v.manager_id join managerdraft.mulig m on m.draft_id = v.draft_id and m.id = v.id where v.draft_id = d.id)
       else (select coalesce(jsonb_agg(jsonb_build_object('nr', v.nr, 'runde', v.nr / (select count(*) from managerdraft.manager where draft_id = d.id) + 1, 'manager', a.navn, 'navn', i.navn, 'ud', u.navn) order by v.nr), '[]')
@@ -452,6 +453,19 @@ begin
       v_overfoert = case when visning = 'vinter' then now() else v_overfoert end where id = d.id;
   end if;
   return svar;
+end $$;
+
+-- Fortryder arrangøren en overførsel i sæsonappen, åbner draften igen, så den kan rettes og overføres på ny
+create function managerdraft.v_fortrudt() returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  update managerdraft.draft set version = version + 1, overfoert = case when new.type = 'sommer' then null else overfoert end,
+    v_overfoert = case when new.type = 'vinter' then null else v_overfoert end where id = new.draft_id;
+  return null;
+end $$;
+do $$ begin
+  if to_regclass('managerhold.overfoersel') is not null then
+    create trigger draft_fortrudt after update of fortrudt on managerhold.overfoersel for each row when (old.fortrudt is null and new.fortrudt is not null) execute function managerdraft.v_fortrudt();
+  end if;
 end $$;
 
 revoke all on all functions in schema managerdraft from public, anon, authenticated;
