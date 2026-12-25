@@ -517,8 +517,8 @@ begin
 end $$;
 
 -- Lader computerne vælge, til det er et menneskes tur, og fører holdene over, når draften er slut.
--- En computer tager den stærkeste ledige inden for reglerne i managerdraft_vaelg. Kun én målmand og højst 3 angribere
--- kan være på banen, så i de 18 nøjes den med 1 målmand og højst 5 angribere.
+-- En computer tager den stærkeste ledige inden for reglerne i managerdraft_vaelg og et loft pr. position, så de første 11
+-- kan danne et stærkt starthold, og resten er reserver til alle positioner. Loftet er det samme som for prøvespillets computerhold.
 create function managerdraft.spil_videre(d managerdraft.draft) returns void language plpgsql set search_path = '' as $$
 declare n int; i int; tur record; h record; x text;
 begin
@@ -527,10 +527,11 @@ begin
   while i < n * 19 loop
     select id, computer into tur from managerdraft.manager where draft_id = d.id order by plads offset case when i / n % 2 = 0 then i % n else n - 1 - i % n end limit 1;
     exit when not tur.computer;
-    select count(*) antal, count(*) filter (where m.pos = 'G') g, count(*) filter (where m.pos = 'D') f, count(*) filter (where m.pos in ('D', 'M')) dm, count(*) filter (where m.pos = 'F') a into h
+    select count(*) antal, count(*) filter (where m.pos = 'G') g, count(*) filter (where m.pos = 'D') f, count(*) filter (where m.pos in ('D', 'M')) dm into h
       from managerdraft.valg v join managerdraft.mulig m on m.draft_id = v.draft_id and m.id = v.id where v.manager_id = tur.id;
     select m.id into x from managerdraft.mulig m where m.draft_id = d.id and not exists (select 1 from managerdraft.valg v where v.draft_id = d.id and v.id = m.id)
-      and case when h.antal = 18 then m.pos <> 'G' else (m.pos <> 'G' or h.g = 0) and (m.pos <> 'F' or h.a < 5)
+      and case when h.antal = 18 then m.pos <> 'G' else case m.pos when 'G' then h.g when 'D' then h.f when 'M' then h.dm - h.f else h.antal - h.g - h.dm end
+          < (case when h.antal < 11 then '{"G":1,"D":4,"M":5,"F":3}' else '{"G":2,"D":6,"M":6,"F":4}' end::jsonb ->> m.pos)::int
         and greatest(0, 1 - h.g - (m.pos = 'G')::int) + greatest(0, 3 - h.f - (m.pos = 'D')::int, 7 - h.dm - (m.pos in ('D', 'M'))::int) <= 17 - h.antal end
       order by m.styrke desc nulls last, m.id limit 1;
     if x is null then raise exception 'Der er ingen ledig spiller til computeren'; end if;
