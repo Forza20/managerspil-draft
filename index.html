@@ -27,7 +27,7 @@ ul,ol{list-style:none;margin:14px 0 0;padding:0}li{display:flex;gap:10px;align-i
 li>div{flex:1;line-height:1.3}li b{font-weight:600}li .n{width:32px;font-size:20px;flex:none}
 #soeg{flex:1 1 200px}#raekke li,#links li{flex-wrap:wrap}#raekke input{flex:1 1 210px}#links div{flex:1 1 200px;overflow-wrap:anywhere}#ny input{flex:1 1 210px}
 a.knap{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:8px;font-weight:600;text-decoration:none;background:var(--acc);color:#122017}
-.fh{font-weight:600;margin-top:18px}.scroll{overflow-x:auto;margin-top:14px}table{border-collapse:collapse;width:100%;font-size:14px;line-height:1.25}
+.trin{counter-reset:t}.trin li{counter-increment:t;align-items:baseline}.trin li:before{content:counter(t);font-weight:700;width:20px;flex:none}.fh{font-weight:600;margin-top:18px}.scroll{overflow-x:auto;margin-top:14px}table{border-collapse:collapse;width:100%;font-size:14px;line-height:1.25}
 th,td{padding:7px 8px;border:1px solid var(--line);text-align:start;vertical-align:top;min-width:104px}th:first-child{min-width:44px;width:44px}
 thead th{background:var(--soft)}td.nu{background:var(--acc);color:#122017;font-weight:600}
 summary{cursor:pointer;min-height:44px;padding:8px 0}li input{flex:1}#svar{position:sticky;bottom:0;max-width:none;margin:0;background:var(--acc);color:#122017;font-weight:600;z-index:4;padding-block:12px}
@@ -36,7 +36,7 @@ button[aria-pressed=true]{background:light-dark(#0f5132,#f2c230);border-color:tr
 #klub{flex:0 1 220px}
 .soft{background:var(--soft)}
 </style></head><body>
-<header><div class="in"><p class="test" id="mrk" hidden></p>
+<header><div class="in"><p id="tilbage" hidden style="margin:0 0 12px"><a style="color:inherit" href="#">Alle dine prøvedrafter</a></p><p class="test" id="mrk" hidden></p>
 <h1 id="titel">Live draft</h1><p id="under" class="mut" aria-live="polite">Henter spillerlisten</p><div id="koe" hidden></div></div></header>
 <main>
 <section id="skift" class="in" hidden style="padding-bottom:0"><div class="row" role="group" aria-label="Vælg draft"><button data-t="sommer">Sommerdraft</button><button data-t="vinter">Vinterdraft</button></div><p class="mut"><small>Skiftet gælder for alle. Den anden draft bliver gemt.</small></p></section>
@@ -53,7 +53,13 @@ button[aria-pressed=true]{background:light-dark(#0f5132,#f2c230);border-color:tr
 <p><button id="startV" class="go">Start vinterdraften</button></p></section>
 <section id="linkSek" class="in" hidden><details open><summary><b>Personlige links til managerne</b></summary>
 <p class="mut">Hver manager kan kun vælge til sit eget hold. "Skriv mail" åbner en færdig mail i dit eget mailprogram, og du sender den selv. Send kun linket til den manager, det tilhører, for det giver adgang til at vælge.</p><ul id="links"></ul></details></section>
+<section id="lobby" class="in" hidden><h2>Dine prøvedrafter</h2><ul id="lobbyListe"></ul><p><button id="opret" class="go">Opret en prøvedraft</button></p>
+<h2 style="margin-top:36px">Sådan fungerer det</h2><ol class="trin"><li>Én opretter draften og inviterer de andre med et tryk på deres navn.</li><li>De andre åbner appen med deres eget personlige link og går til draften. Så ligger den på listen her.</li><li>I vælger på skift 18 til truppen og en 19. på tribunen. Den samme spiller kan kun vælges én gang.</li><li>Når den sidste er valgt, ligger holdene klar i prøvespillet, og I spiller mod hinanden fra 0 point.</li></ol></section>
+<section id="opsaetS" class="in" hidden><div class="cols"><div><h2>Med i draften</h2><p class="mut">Den øverste vælger først. Rækkefølgen vender i hver runde.</p><ol id="medListe"></ol><p><button id="lod">Træk lod om rækkefølgen</button></p></div>
+<div><h2>Inviter andre</h2><p class="mut">Tryk på dem, der skal være med.</p><div id="ledige" class="row" style="margin-top:14px"></div><p class="mut" style="margin-top:18px">De får ikke selv besked, så fortæl dem, at draften er klar.</p><p><button id="invit">Kopiér en besked til dem</button></p></div></div>
+<p><button id="startS" class="go">Start draften</button> <button class="sletD">Slet draften</button></p></section>
 <div id="spil" hidden>
+<section id="klarSek" class="in" hidden style="padding-bottom:0"><h2>Holdene er klar</h2><p id="klarTxt" class="mut"></p><p><a id="tilSpil" class="knap">Gå til prøvespillet</a> <button id="igen" hidden>Prøv at føre holdene over igen</button></p></section>
 <section id="overSek" class="in" hidden style="padding-bottom:0"><h2>Overfør til sæsonappen</h2><p id="overTxt" class="mut"></p><ul id="overListe" hidden></ul><div class="row" style="margin-top:14px"><button id="over" class="go">Se, hvad der overføres</button></div></section>
 <section id="udSek" class="in" hidden style="padding-bottom:0"><h2 id="udTitel"></h2><p class="mut">Hver ny spiller koster én fra din trup.</p><ul id="udListe"></ul><p><button id="udNej">Vælg en anden spiller i stedet</button></p></section>
 <section id="pasSek" class="in" hidden style="padding-bottom:0"><div class="row"><button id="pas">Meld pas i denne runde</button><button id="stop">Hent ikke flere spillere</button></div></section>
@@ -63,14 +69,14 @@ button[aria-pressed=true]{background:light-dark(#0f5132,#f2c230);border-color:tr
 <select id="land" aria-label="Land"><option value="">Alle lande</option></select>
 <select id="klub" aria-label="Hold"></select><button id="ryd">Ryd filtre</button></div>
 <p id="antal" role="status" style="font-weight:600"></p>
-<p id="vent" class="mut" hidden></p><ul id="liste"></ul><p><button id="mere" hidden>Vis flere</button></p></div>
+<p id="hjaelp" hidden><button id="foreslaa">Foreslå en spiller</button> <button id="resten">Udfyld resten for alle</button></p><p id="vent" class="mut" hidden></p><ul id="liste"></ul><p><button id="mere" hidden>Vis flere</button></p></div>
 <div><h2>Holdet</h2><div class="row" style="margin-top:14px"><select id="hvem" aria-label="Vis hold for"></select></div><ol id="hold"></ol></div></section>
 <section class="soft"><div class="in"><h2>Draftbræt</h2><div class="scroll"><table id="braet"></table></div>
-<div class="row" style="margin-top:18px"><button id="fortryd">Fortryd sidste valg</button><button id="auto">Vælg tilfældigt (test)</button><button id="kopi">Kopiér resultatet</button><button id="forfra">Start forfra</button></div>
+<div class="row" style="margin-top:18px"><button id="fortryd">Fortryd sidste valg</button><button id="auto">Vælg tilfældigt (test)</button><button id="kopi">Kopiér resultatet</button><button id="forfra">Start forfra</button><button class="sletD">Slet draften</button></div>
 <p class="mut"><small id="kilde"></small></p></div></section></div></main>
 <p id="svar" class="in" role="status" hidden></p>
 <div id="bar" hidden><div class="in row"><div id="barTxt"></div><button id="ja" class="go">Bekræft</button><button id="nej">Annuller</button></div></div>
-<script src="motor.js?v=8"></script>
+<script src="motor.js?v=9"></script>
 <script>
 {
 const $ = i => document.getElementById(i), NOEGLE = "managerspil-draft-v1";
@@ -80,6 +86,8 @@ const POS = { D: "Forsvar", M: "Midtbane", F: "Angreb", G: "Målmand" };
 const URL_ = "https://spihvuokluprvafmchvn.supabase.co/rest/v1/rpc/managerdraft_", NOEGLE_PUB = "sb_publishable_fM3h4M39GRMD7ZpA0x7XWQ_tdsOjxii";
 // Det personlige link ender på #<kode>. Uden kode kører siden som prøveversion i browseren.
 const kode = /^#[0-9a-f]{32}$/.test(location.hash) ? location.hash.slice(1) : null;
+// #hold=<kode> er managerens personlige kode til appen og åbner listen over prøvedrafter
+const appKode = (location.hash.match(/^#hold=([0-9a-f]{32})$/) || [])[1];
 let t = { managere: ["Manager 1"], fuld: [{ navn: "Manager 1" }], startet: false, valg: [], arrangoer: true, mig: -1 };
 const gem = () => { try { localStorage.setItem(NOEGLE, JSON.stringify(t)); } catch {} };
 const lokal = {
@@ -108,6 +116,8 @@ const faelles = {
   opsaet: liste => rpc("opsaet", { p_managere: liste }),
   start: () => rpc("start", { p_liste: [...ting.values()].map(x => ({ id: x.id, navn: x.navn, klub: x.klub ?? x.navn, pos: x.pos })) }),
   vinter: (ind, ud, stop) => rpc("vinter_vaelg", { p_nr: t.valg.length, p_ind: ind, p_ud: ud, p_stop: !!stop }),
+  deltagere: navne => rpc("deltagere", { p_navne: navne }),
+  slet: () => rpc("slet", {}),
   visning: type => rpc("visning", { p_type: type }),
   orden: (a, b) => rpc("vinter_orden", { p_stilling: a.map(i => t.fuld[i].id), p_sidste: b.map(i => t.fuld[i].id) }),
   nulstil: () => rpc("nulstil", {})
@@ -202,7 +212,7 @@ function visUd() {
 const linje = x => [x.pos !== "G" && x.klub, POS[x.pos], x.tribune && "på tribunen", x.ny && "ny"].filter(Boolean).join(" · ");
 let linkFase = null;
 function visLinks() {
-  $("linkSek").hidden = !(kode && t.arrangoer); if ($("linkSek").hidden) return;
+  $("linkSek").hidden = !(kode && t.arrangoer) || !!t.spil; if ($("linkSek").hidden) return;
   if (linkFase !== t.startet) { linkFase = t.startet; $("linkSek").firstElementChild.open = !t.startet; }
   $("links").replaceChildren(...t.fuld.map(x => {
     const li = el("li"), d = el("div"), b = el("button", "Kopiér link"), url = location.origin + location.pathname + "#" + x.kode;
@@ -223,6 +233,7 @@ function visListe() {
   $("hvad").textContent = V() ? "Vælg en ny spiller eller målmand" : st.antal === 18 ? "Vælg spiller til tribunen" : st.antal === 17 && !st.p.G ? "Vælg en målmand" : "Vælg spiller eller målmand";
   const maa = minTur(), nu = t.managere[turNr(t.valg.length).m];
   $("vent").hidden = maa; $("vent").textContent = `Venter på ${nu}. Du kan søge imens, og knapperne åbner, når det er din tur.`;
+  if (t.spil && maa && t.mig >= 0 && turNr(t.valg.length).m !== t.mig) { $("vent").hidden = false; $("vent").textContent = `Det er ${nu}, der har tur. Du har oprettet draften, så du kan vælge for ${nu}, hvis I er enige om det.`; }
   for (const k of $("pos").children) k.setAttribute("aria-pressed", k.dataset.p === filter);
   const q = norm($("soeg").value).split(" ").filter(Boolean), l = $("land").value, kl = $("klub").value, ud = []; let n = 0;
   for (const x of ting.values()) {
@@ -269,18 +280,19 @@ function visBar() {
 }
 function vis() {
   const slut = faerdig(), n = t.managere.length;
-  $("opsaet").hidden = t.startet || !t.arrangoer || V(); $("opsaetV").hidden = t.startet || !t.arrangoer || !V();
-  $("skift").hidden = !kode || !t.arrangoer; for (const b of $("skift").querySelectorAll("button")) b.setAttribute("aria-pressed", b.dataset.t === (t.type ?? "sommer"));
+  visSpil(slut);
+  $("opsaet").hidden = t.startet || !t.arrangoer || V() || !!t.spil; $("opsaetV").hidden = t.startet || !t.arrangoer || !V();
+  $("skift").hidden = !kode || !t.arrangoer || !!t.spil; for (const b of $("skift").querySelectorAll("button")) b.setAttribute("aria-pressed", b.dataset.t === (t.type ?? "sommer"));
   $("pasSek").hidden = !V() || !t.startet || slut || !minTur() || !!valgt; $("spil").hidden = !t.startet; $("koe").hidden = !t.startet || slut;
   if (valgt && (!t.startet || !minTur() || fejlVed(valgt))) { valgt = valgtUd = null; sig("Dit valg er ikke længere muligt. Vælg igen."); }
-  const mig = !slut && t.startet && t.mig >= 0 && minTur();
+  const mig = !slut && t.startet && t.mig >= 0 && turNr(t.valg.length).m === t.mig;
   document.title = mig ? "Din tur! Live draft" : "Managerspil live draft";
-  $("mrk").hidden = !!kode && !t.arrangoer; $("mrk").textContent = kode ? (t.proeve ? "Testdraft. " : "") + "Du er arrangør og kan vælge for alle" : "Prøveversion: valgene gemmes kun i denne browser";
+  $("mrk").hidden = !!kode && !t.arrangoer && !t.spil; $("mrk").textContent = t.spil ? `Prøvedraft oprettet af ${t.mig >= 0 && t.managere[t.mig] === t.leder ? "dig" : t.leder}` : kode ? (t.proeve ? "Testdraft. " : "") + "Du er arrangør og kan vælge for alle" : "Prøveversion: valgene gemmes kun i denne browser";
   $("auto").hidden = !!kode; $("fortryd").hidden = $("forfra").hidden = !t.arrangoer;
   visBar(); visLinks(); visOver();
-  const vent = t.arrangoer ? "" : ` Hej ${t.managere[t.mig]}. Vent her, til arrangøren starter draften.`;
+  const vent = t.arrangoer ? "" : ` Hej ${t.managere[t.mig]}. Vent her, til ${t.spil ? t.leder : "arrangøren"} starter draften.`;
   if (!t.startet && V()) { $("titel").textContent = "Vinterdraft"; $("under").textContent = `${n} ${n === 1 ? "manager" : "managere"}, ${Vinter.RUNDER} runder. Du afgiver en spiller for hver ny.${vent}`; if (t.arrangoer) visOpsaetV(); return; }
-  if (!t.startet) { $("titel").textContent = kode ? "Sommerdraft" : "Live draft"; $("under").textContent = `${n} ${n === 1 ? "manager" : "managere"}, ${Motor.RUNDER} runder: 18 valg til truppen med mindst én målmand og en spiller på tribunen.${vent}`; visForhaand($("forhaand"), 3); return visOpsaet(); }
+  if (!t.startet) { $("titel").textContent = t.spil ? "Prøvedraft" : kode ? "Sommerdraft" : "Live draft"; $("under").textContent = `${n} ${n === 1 ? "manager" : "managere"}, ${Motor.RUNDER} runder: 18 valg til truppen med mindst én målmand og en spiller på tribunen.${vent}`; if (t.spil) return; visForhaand($("forhaand"), 3); return visOpsaet(); }
   const nu = slut ? null : turNr(t.valg.length);
   $("titel").textContent = slut ? V() ? "Vinterdraften er slut" : "Draften er slut" : mig ? "Din tur" : `${t.managere[nu.m]} har tur`;
   $("under").textContent = slut ? V() ? `${t.valg.filter(v => v.art === "valg").length} nye spillere er hentet.` : `${t.valg.length} valg er foretaget.` : `${V() ? "Vinterdraft, runde" : "Runde"} ${nu.runde} af ${runder()}, valg ${t.valg.length + 1} af ${antalValg()}`;
@@ -288,8 +300,95 @@ function vis() {
   $("fortryd").disabled = !t.valg.length; $("auto").disabled = slut;
   visListe(); visHold(); visBraet(); visUd();
 }
+// Prøvedraften: opsætning for den, der har oprettet den, og vejen videre til prøvespillet
+const APP = "oversigt/";
+function visSpil(slut) {
+  const leder = !!t.spil && t.arrangoer;
+  $("tilbage").hidden = !(t.spil && t.app); if (t.app) $("tilbage").firstElementChild.href = "#hold=" + t.app;
+  $("opsaetS").hidden = !leder || t.startet; for (const b of document.querySelectorAll(".sletD")) b.hidden = !leder;
+  $("klarSek").hidden = !(t.spil && t.startet && slut); $("hjaelp").hidden = !(t.spil && t.startet && !slut && minTur()); $("resten").hidden = !leder; $("resten").textContent = fylder ? "Stop" : "Udfyld resten for alle";
+  if (!$("klarSek").hidden) {
+    $("tilSpil").hidden = !t.overfoert; $("tilSpil").href = APP + "#proeve=" + t.app; $("igen").hidden = !!t.overfoert || !leder;
+    $("klarTxt").textContent = t.overfoert ? "I starter alle på 0 point. Åbn prøvespillet, og sæt dit hold." : `Holdene er ikke ført over i prøvespillet endnu.${leder ? "" : ` ${t.leder} kan prøve igen.`}`;
+  }
+  if ($("opsaetS").hidden) return;
+  const l = t.managere, saet = f => iKoe(() => { const n = [...t.managere]; f(n); return lager.deltagere(n); });
+  $("medListe").replaceChildren(...l.map((navn, i) => {
+    const li = el("li"), knap = (txt, lab, fra, f) => { const b = el("button", txt); b.setAttribute("aria-label", `${lab} ${navn}`); b.disabled = fra; b.onclick = () => saet(n => { const a = n.indexOf(navn); if (a >= 0) f(n, a); }); return b; };
+    const byt = d => (n, a) => { if (n[a + d] != null) [n[a], n[a + d]] = [n[a + d], n[a]]; };
+    li.append(el("span", i + 1, "n"), el("div", navn === t.leder ? navn + " (dig)" : navn), knap("↑", "Flyt op:", !i, byt(-1)), knap("↓", "Flyt ned:", i === l.length - 1, byt(1)), knap("Fjern", "Fjern", navn === t.leder, (n, a) => n.splice(a, 1)));
+    return li;
+  }));
+  $("ledige").replaceChildren(...((t.ledige ?? []).length ? t.ledige.map(navn => { const b = el("button", "+ " + navn); b.setAttribute("aria-label", "Inviter " + navn); b.onclick = () => saet(n => { if (!n.includes(navn)) n.push(navn); }); return b; }) : [el("p", "Alle er med.", "mut")]));
+  $("lod").disabled = $("startS").disabled = $("invit").disabled = l.length < 2;
+}
+// Styrker til forslag: point i sæsonen indtil nu, så forslagene er spillere, der er i brug
+let styrke = null;
+async function hentStyrke() {
+  if (styrke) return; styrke = new Map();
+  try {
+    const k = await (await fetch(APP + "proeve.json")).json(), pos = new Map(k.spillere.map(x => [x[0], x[3]]));
+    for (const [i, l] of Object.entries(k.ev)) { const p = k.point[pos.get(i)]; if (p) styrke.set(i, l.reduce((s, [n, g, st, a]) => s + g * p[2] + st * p[3] + (k.kampe[n][3] ? a * p[1] : 0), 0)); }
+    for (const [i, l] of Object.entries(k.gk)) styrke.set("g:" + i, l.reduce((s, [n, c]) => s + (k.kampe[n][3] ? c ? 0 : k.point.GK[0] : 0), 0));
+  } catch {}
+}
+// En lovlig spiller, der får truppen til at ende med 1 målmand, 6 i forsvaret, 6 på midten og 5 i angrebet
+function forslag() {
+  const st = status(), maal = { G: 1, D: 6, M: 6, F: 5 }, mangler = Object.keys(maal).filter(p => st.p[p] < maal[p]);
+  const alle = [...ting.values()].filter(x => !Motor.fejl(t, x.id, kendt, st)), c = st.antal < 18 && mangler.length ? alle.filter(x => mangler.includes(x.pos)) : alle, l = c.length ? c : alle;
+  const v = l.map(x => .2 + (styrke.get(x.id) ?? 0)); let r = Math.random() * v.reduce((a, b) => a + b, 0), i = 0;
+  while (i < l.length - 1 && (r -= v[i]) > 0) i++;
+  return l[i].id;
+}
+let fylder = false;
+$("foreslaa").onclick = async () => { await hentStyrke(); if (!minTur() || faerdig()) return; valgt = forslag(); bekraeft = null; sig(""); visBar(); $("ja").focus(); };
+$("resten").onclick = () => {
+  if (fylder) { fylder = false; return vis(); }
+  bekraeft = { txt: "Vælg automatisk resten for alle? Du kan stoppe undervejs.", f: () => { setTimeout(fyld); } }; valgt = null; visBar(); $("ja").focus();
+};
+async function fyld() {
+  await hentStyrke(); fylder = true; let galt = 0;
+  while (fylder && t.spil && t.startet && !faerdig() && galt < 4) { if (travl) { await new Promise(r => setTimeout(r, 100)); continue; } if (await goer(() => lager.vaelg(forslag()))) galt = 0; else { galt++; await new Promise(r => setTimeout(r, 500)); } }
+  fylder = false; vis();
+}
+$("lod").onclick = () => iKoe(() => { const n = [...t.managere]; for (let i = n.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [n[i], n[j]] = [n[j], n[i]]; } return lager.deltagere(n); });
+$("invit").onclick = async () => {
+  const txt = `Jeg har lavet en prøvedraft i managerspillet, og du er med. Åbn appen med dit personlige link, og gå til draften. Vi vælger i denne rækkefølge: ${t.managere.join(", ")}.`;
+  try { await navigator.clipboard.writeText(txt); sig("Beskeden er kopieret. Sæt den ind, hvor I skriver sammen."); } catch { sig(txt); }
+};
+$("startS").onclick = async () => { if (await iKoe(() => lager.start())) scrollTo(0, 0); };
+$("igen").onclick = () => goer(async () => (await rpc("overfoer", { p_bekraeft: true })).fejl);
+// Listen over ens prøvedrafter
+async function lobby() {
+  $("titel").textContent = "Draft mod andre"; $("lobby").hidden = false; document.title = "Draft mod andre";
+  let sidst = "";
+  const kald = async (n, d = {}) => { const r = await fetch(URL_ + n, { method: "POST", headers: { "Content-Type": "application/json", apikey: NOEGLE_PUB }, body: JSON.stringify({ p_kode: appKode, ...d }), signal: AbortSignal.timeout(10000) }); if (!r.ok) throw 0; return r.json(); };
+  $("opret").onclick = async () => {
+    $("opret").disabled = true;
+    try { const s = await kald("ny"); if (s.kode) { location.hash = s.kode; return; } sig(s.fejl); } catch { sig("Ingen forbindelse. Prøv igen."); }
+    $("opret").disabled = false;
+  };
+  const tegn = async () => {
+    try {
+      const s = await kald("mine"), ny = JSON.stringify(s); sig("");
+      if (s.fejl) { $("lobby").hidden = true; $("under").textContent = s.fejl + ". Åbn appen med dit personlige link, og gå til draften derfra."; return; }
+      if (ny !== sidst) {
+        sidst = ny; $("under").textContent = `Hej ${s.egen}. Her drafter du mod de andre og spiller videre i prøvespillet.`;
+        $("opret").disabled = !s.aaben; if (!s.aaben) sig("Prøvespillet er lukket af arrangøren.");
+        $("lobbyListe").replaceChildren(...(s.drafter.length ? s.drafter.map(d => {
+          const li = el("li"), x = el("div"), a = el("a", d.slut ? "Se draften" : d.min_tur ? "Din tur" : "Åbn", "knap"), min = d.leder === s.egen; a.href = "#" + d.kode;
+          x.append(el("b", min ? "Din prøvedraft" : `${d.leder} har inviteret dig`), el("br"), el("small", `${d.slut ? "Slut" : d.startet ? "I gang" : "Ikke startet"} · ${d.managere.join(", ")}`, "mut")); li.append(x, a);
+          if (d.overfoert) { const g = el("a", "Gå til prøvespillet", "knap"); g.href = APP + "#proeve=" + appKode; li.append(g); }
+          return li;
+        }) : [el("li", "Du er ikke med i nogen endnu. Opret en, eller vent på en invitation.", "mut")]));
+      }
+    } catch { sig("Ingen forbindelse. Prøver igen."); }
+    setTimeout(tegn, document.hidden ? 15000 : 4000);
+  };
+  await tegn();
+}
 function visOver() {
-  const vis = !!kode && t.arrangoer && t.startet && faerdig(); $("overSek").hidden = !vis; if (!vis) { overOk = false; return; }
+  const vis = !!kode && t.arrangoer && t.startet && faerdig() && !t.spil; $("overSek").hidden = !vis; if (!vis) { overOk = false; return; }
   $("over").hidden = t.proeve || !!t.overfoert; $("over").textContent = overOk ? "Overfør til sæsonappen" : "Se, hvad der overføres"; $("overListe").hidden = !overOk;
   if (t.overfoert) $("overListe").hidden = true;
   $("overTxt").textContent = t.proeve ? "Det er en testdraft, så resultatet kan ikke overføres. Sæsonappens trupper er urørte." : t.overfoert ? `Resultatet blev overført ${new Date(t.overfoert).toLocaleString("da-DK", { dateStyle: "long", timeStyle: "short" })}.`
@@ -327,6 +426,7 @@ $("ja").onclick = async () => {
   if (await goer(() => V() ? lager.vinter(id, ud) : lager.vaelg(id))) { $("soeg").value = ""; foelg = true; vis(); scrollTo(0, 0); }
 };
 $("nej").onclick = () => { valgt = valgtUd = bekraeft = null; vis(); };
+for (const b of document.querySelectorAll(".sletD")) b.onclick = spoerg("Slet draften for alle? Det kan ikke fortrydes.", async () => { const app = t.app, f = await lager.slet(); if (!f) location.hash = "hold=" + app; return f; });
 $("fortryd").onclick = spoerg("Fortryd det sidste valg?", () => lager.fortryd());
 $("forfra").onclick = spoerg("Slet alle valg og start forfra?", () => { foelg = true; return lager.nulstil(); });
 $("auto").onclick = () => { valgt = bekraeft = null; const st = status(), m = [...ting.keys()].filter(i => !fejlVed(i, st)); return goer(() => lager.vaelg(m[Math.random() * m.length | 0])); };
@@ -348,7 +448,7 @@ $("ryd").onclick = () => { filter = ""; $("soeg").value = $("land").value = ""; 
 $("mere").onclick = () => { vises += 100; visListe(); };
 $("hvem").onchange = () => { foelg = false; visHold(); };
 
-fetch("data/spillere.json?v=8").then(r => { if (!r.ok) throw 0; return r.json(); }).then(async d => {
+if (appKode) lobby(); else fetch("data/spillere.json?v=9").then(r => { if (!r.ok) throw 0; return r.json(); }).then(async d => {
   const k = new Map(d.klubber.map(x => [x.id, x]));
   const ind = x => ting.set(x.id, { ...x, s: norm([x.navn, x.klub].join(" ")) });
   for (const s of d.spillere) { const c = k.get(s.klub); ind({ id: s.id, navn: s.navn, pos: s.pos, klub: c.navn, land: c.land, k: c.id }); }
@@ -371,7 +471,7 @@ fetch("data/spillere.json?v=8").then(r => { if (!r.ok) throw 0; return r.json();
 addEventListener("hashchange", () => location.reload());
 // Browseren kan gemme en gammel udgave af siden. Når version.txt er nyere end VERSION, hentes siden igen på en ny adresse.
 // Ved hver ændring: hæv VERSION, version.txt og ?v= på motor.js og spillere.json til samme tal.
-const VERSION = 8;
+const VERSION = 9;
 async function tjekVersion() {
   try {
     const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" }), ny = r.ok ? parseInt(await r.text(), 10) : 0;
