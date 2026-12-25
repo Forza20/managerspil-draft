@@ -55,8 +55,9 @@ alter table managerdraft.draft
   add column spil boolean not null default false,          -- prøvedraft: oprettet af en manager og ført over i prøvespillet, aldrig i det rigtige spil
   add constraint spil_er_proeve check (proeve or not spil);
 alter table managerdraft.manager add column v_stilling int, add column v_sidste int,  -- tom = samme rækkefølge som plads
-  add column leder boolean not null default false;  -- har selv oprettet prøvedraften og kan det samme som arrangøren
-alter table managerdraft.mulig add column navn text, add column klub text, add column pos text;
+  add column leder boolean not null default false,  -- har selv oprettet prøvedraften og kan det samme som arrangøren
+  add column computer boolean not null default false;  -- kun i prøvedrafter: serveren vælger selv den bedste ledige spiller
+alter table managerdraft.mulig add column navn text, add column klub text, add column pos text, add column styrke numeric;
 create table managerdraft.v_mulig (
   draft_id int not null references managerdraft.draft on delete cascade,
   id text not null check (id ~ '^(s|g:k)[0-9]{1,12}$'),
@@ -114,7 +115,7 @@ begin
     'mig', (select count(*) from managerdraft.manager a join managerdraft.manager b on b.id = h.manager_id
             where a.draft_id = d.id and a.plads < b.plads) - case when h.manager_id is null then 1 else 0 end,
     'managere', (select jsonb_agg(case when h.arrangoer and not d.spil then jsonb_build_object('navn', navn, 'id', id, 'kode', kode, 'mail', mail)
-                 else jsonb_build_object('navn', navn) end order by plads) from managerdraft.manager where draft_id = d.id),
+                 else jsonb_build_object('navn', navn, 'computer', computer) end order by plads) from managerdraft.manager where draft_id = d.id),
     'valg', case when d.visning = 'vinter' then (select coalesce(jsonb_agg(jsonb_build_object('art', v.art, 'ind', v.ind, 'ud', v.ud, 'navn', x.navn, 'klub', x.klub, 'pos', x.pos) order by v.nr), '[]')
         from managerdraft.v_valg v left join managerdraft.v_trup x on x.draft_id = v.draft_id and x.id = v.ind where v.draft_id = d.id)
       else (select coalesce(jsonb_agg(jsonb_build_object('id', v.id, 'navn', x.navn, 'klub', x.klub, 'pos', x.pos) order by v.nr), '[]')
@@ -165,7 +166,7 @@ begin
     end if;
   end if;
   insert into managerdraft.valg (draft_id, nr, manager_id, id) values (d.id, nr0, tur, p_id);
-  if d.spil and nr0 = n * 19 - 1 then perform managerdraft.spil_send(d); end if;
+  if d.spil then perform managerdraft.spil_videre(d); end if;
   update managerdraft.draft set version = version + 1 where id = d.id;
   return null;
 end $$;
@@ -191,7 +192,10 @@ begin
   end if;
   select count(*) into c from managerdraft.valg where draft_id = d.id;
   if c = 0 or p_nr is distinct from c then return 'Der er kommet et nyt valg, prøv igen'; end if;
-  delete from managerdraft.valg where draft_id = d.id and nr = c - 1;
+  -- Computernes valg følger af det seneste valg, som et menneske har taget, så de fortrydes sammen med det
+  select max(v2.nr) into c from managerdraft.valg v2 join managerdraft.manager m on m.id = v2.manager_id where v2.draft_id = d.id and not m.computer;
+  if c is null then return 'Der er ikke noget valg at fortryde'; end if;
+  delete from managerdraft.valg where draft_id = d.id and nr >= c;
   update managerdraft.draft set version = version + 1 where id = d.id;
   return null;
 end $$;
@@ -243,7 +247,7 @@ begin
   if d.startet and d.visning = 'sommer' then return 'Draften er startet'; end if;
   if d.spil then
     if not (select aaben from managerproeve.status) then return 'Prøvespillet er lukket af arrangøren'; end if;
-    if (select count(*) from managerdraft.manager where draft_id = d.id) < 2 then return 'Inviter mindst én mere, før I kan starte'; end if;
+    if (select count(*) from managerdraft.manager where draft_id = d.id) < 2 then return 'Inviter mindst én mere, eller tilføj en computer, før I kan starte'; end if;
   elsif exists (select 1 from managerdraft.manager where draft_id = d.id and mail is null) then
     return 'Alle managere skal have en mailadresse, før draften kan starte'; end if;
   if coalesce(jsonb_array_length(p_liste), cardinality(p_mulige), 0) not between 100 and 20000 then return 'Spillerlisten mangler'; end if;
@@ -253,8 +257,13 @@ begin
   end if;
   delete from managerdraft.mulig where draft_id = d.id;
   if p_liste is null then insert into managerdraft.mulig (draft_id, id) select distinct d.id, u from unnest(p_mulige) u;
-  else insert into managerdraft.mulig (draft_id, id, navn, klub, pos)
-    select distinct on (e->>'id') d.id, e->>'id', e->>'navn', e->>'klub', e->>'pos' from jsonb_array_elements(p_liste) e; end if;
+  else insert into managerdraft.mulig (draft_id, id, navn, klub, pos, styrke)
+    select distinct on (e->>'id') d.id, e->>'id', e->>'navn', e->>'klub', e->>'pos', case when d.spil then (e->>'styrke')::numeric end from jsonb_array_elements(p_liste) e; end if;
+  if d.spil then
+    if exists (select 1 from managerdraft.manager where draft_id = d.id and computer) and not exists (select 1 from managerdraft.mulig where draft_id = d.id and styrke > 0) then
+      raise exception 'Spillernes styrke mangler'; end if;
+    perform managerdraft.spil_videre(d);
+  end if;
   update managerdraft.draft set startet = true, version = version + 1 where id = d.id;
   return null;
 end $$;
@@ -446,6 +455,7 @@ language sql stable set search_path = '' as $$
       'foer', (select jsonb_agg(f->>'navn') from jsonb_array_elements(d.v_foer->(a.id::text)) f),
       'ind', (select coalesce(jsonb_agg(navn), '[]') from alle where manager_id = a.id and alle.id not in (select f->>'id' from jsonb_array_elements(d.v_foer->(a.id::text)) f)),
       'ud', (select coalesce(jsonb_agg(f->>'navn'), '[]') from jsonb_array_elements(d.v_foer->(a.id::text)) f where f->>'id' not in (select x.id from alle x where x.manager_id = a.id))) end
+    || case when a.computer then '{"computer": true}'::jsonb else '{}' end
     order by a.plads)) from managerdraft.manager a where a.draft_id = d.id
 $$;
 
@@ -506,6 +516,30 @@ begin
   return null;
 end $$;
 
+-- Lader computerne vælge, til det er et menneskes tur, og fører holdene over, når draften er slut.
+-- En computer tager den stærkeste ledige inden for reglerne i managerdraft_vaelg. Kun én målmand og højst 3 angribere
+-- kan være på banen, så i de 18 nøjes den med 1 målmand og højst 5 angribere.
+create function managerdraft.spil_videre(d managerdraft.draft) returns void language plpgsql set search_path = '' as $$
+declare n int; i int; tur record; h record; x text;
+begin
+  select count(*) into n from managerdraft.manager where draft_id = d.id;
+  select count(*) into i from managerdraft.valg where draft_id = d.id;
+  while i < n * 19 loop
+    select id, computer into tur from managerdraft.manager where draft_id = d.id order by plads offset case when i / n % 2 = 0 then i % n else n - 1 - i % n end limit 1;
+    exit when not tur.computer;
+    select count(*) antal, count(*) filter (where m.pos = 'G') g, count(*) filter (where m.pos = 'D') f, count(*) filter (where m.pos in ('D', 'M')) dm, count(*) filter (where m.pos = 'F') a into h
+      from managerdraft.valg v join managerdraft.mulig m on m.draft_id = v.draft_id and m.id = v.id where v.manager_id = tur.id;
+    select m.id into x from managerdraft.mulig m where m.draft_id = d.id and not exists (select 1 from managerdraft.valg v where v.draft_id = d.id and v.id = m.id)
+      and case when h.antal = 18 then m.pos <> 'G' else (m.pos <> 'G' or h.g = 0) and (m.pos <> 'F' or h.a < 5)
+        and greatest(0, 1 - h.g - (m.pos = 'G')::int) + greatest(0, 3 - h.f - (m.pos = 'D')::int, 7 - h.dm - (m.pos in ('D', 'M'))::int) <= 17 - h.antal end
+      order by m.styrke desc nulls last, m.id limit 1;
+    if x is null then raise exception 'Der er ingen ledig spiller til computeren'; end if;
+    insert into managerdraft.valg (draft_id, nr, manager_id, id) values (d.id, i, tur.id, x);
+    i := i + 1;
+  end loop;
+  if i = n * 19 then perform managerdraft.spil_send(d); end if;
+end $$;
+
 -- p_kode er managerens personlige kode til appen
 create function public.managerdraft_mine(p_kode text) returns jsonb language sql stable security definer set search_path = '' as $$
   select coalesce((select jsonb_build_object('egen', a.navn, 'aaben', (select aaben from managerproeve.status), 'drafter', (select coalesce(jsonb_agg(jsonb_build_object(
@@ -529,7 +563,7 @@ begin
   return jsonb_build_object('kode', k);
 end $$;
 
--- Hele listen af deltagere i den rækkefølge, de vælger
+-- Hele listen af deltagere i den rækkefølge, de vælger. "Computer 1", "Computer 2" osv. er computere
 create function public.managerdraft_deltagere(p_kode text, p_navne text[]) returns text language plpgsql security definer set search_path = '' as $$
 declare d managerdraft.draft;
 begin
@@ -538,10 +572,10 @@ begin
   if d.startet then return 'Draften er startet'; end if;
   if (select count(distinct x) from unnest(p_navne) x) is distinct from cardinality(p_navne)::bigint or cardinality(p_navne) > 20 then return 'Den samme manager står to gange'; end if;
   if not (select navn from managerdraft.manager where draft_id = d.id and leder) = any (p_navne) then return 'Du skal selv være med'; end if;
-  if exists (select 1 from unnest(p_navne) x where x is null or x not in (select navn from managerhold.manager)) then return 'En af managerne findes ikke i appen'; end if;
+  if exists (select 1 from unnest(p_navne) x where x is null or x !~ '^Computer [1-9][0-9]?$' and x not in (select navn from managerhold.manager)) then return 'En af managerne findes ikke i appen'; end if;
   delete from managerdraft.manager where draft_id = d.id and navn <> all (p_navne);
   update managerdraft.manager set plads = array_position(p_navne, navn) - 1 where draft_id = d.id;
-  insert into managerdraft.manager (draft_id, plads, navn) select d.id, o - 1, x from unnest(p_navne) with ordinality q (x, o) where x not in (select navn from managerdraft.manager where draft_id = d.id);
+  insert into managerdraft.manager (draft_id, plads, navn, computer) select d.id, o - 1, x, x not in (select navn from managerhold.manager) from unnest(p_navne) with ordinality q (x, o) where x not in (select navn from managerdraft.manager where draft_id = d.id);
   update managerdraft.draft set version = version + 1 where id = d.id;
   return null;
 end $$;

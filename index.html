@@ -54,9 +54,10 @@ button[aria-pressed=true]{background:light-dark(#0f5132,#f2c230);border-color:tr
 <section id="linkSek" class="in" hidden><details open><summary><b>Personlige links til managerne</b></summary>
 <p class="mut">Hver manager kan kun vælge til sit eget hold. "Skriv mail" åbner en færdig mail i dit eget mailprogram, og du sender den selv. Send kun linket til den manager, det tilhører, for det giver adgang til at vælge.</p><ul id="links"></ul></details></section>
 <section id="lobby" class="in" hidden><h2>Dine prøvedrafter</h2><ul id="lobbyListe"></ul><p><button id="opret" class="go">Opret en prøvedraft</button></p>
-<h2 style="margin-top:36px">Sådan fungerer det</h2><ol class="trin"><li>Én opretter draften og inviterer de andre med et tryk på deres navn.</li><li>De andre åbner appen med deres eget personlige link og går til draften. Så ligger den på listen her.</li><li>I vælger på skift 18 til truppen og en 19. på tribunen. Den samme spiller kan kun vælges én gang.</li><li>Når den sidste er valgt, ligger holdene klar i prøvespillet, og I spiller mod hinanden fra 0 point.</li></ol></section>
+<h2 style="margin-top:36px">Sådan fungerer det</h2><ol class="trin"><li>Én opretter draften og inviterer de andre med et tryk på deres navn. Mangler I nogen, kan computere være med.</li><li>De andre åbner appen med deres eget personlige link og går til draften. Så ligger den på listen her.</li><li>I vælger på skift 18 til truppen og en 19. på tribunen. Den samme spiller kan kun vælges én gang.</li><li>Når den sidste er valgt, ligger holdene klar i prøvespillet, og I spiller mod hinanden fra 0 point.</li></ol></section>
 <section id="opsaetS" class="in" hidden><div class="cols"><div><h2>Med i draften</h2><p class="mut">Den øverste vælger først. Rækkefølgen vender i hver runde.</p><ol id="medListe"></ol><p><button id="lod">Træk lod om rækkefølgen</button></p></div>
-<div><h2>Inviter andre</h2><p class="mut">Tryk på dem, der skal være med.</p><div id="ledige" class="row" style="margin-top:14px"></div><p class="mut" style="margin-top:18px">De får ikke selv besked, så fortæl dem, at draften er klar.</p><p><button id="invit">Kopiér en besked til dem</button></p></div></div>
+<div><h2>Inviter andre</h2><p class="mut">Tryk på dem, der skal være med.</p><div id="ledige" class="row" style="margin-top:14px"></div><p class="mut" style="margin-top:18px">De får ikke selv besked, så fortæl dem, at draften er klar.</p><p><button id="invit">Kopiér en besked til dem</button></p>
+<h2 style="margin-top:36px">Computere</h2><p class="mut">En computer vælger selv den bedste ledige spiller, når den har tur. Styrken er point i denne og sidste sæson.</p><p><button id="nyComp">+ Computer</button></p></div></div>
 <p><button id="startS" class="go">Start draften</button> <button class="sletD">Slet draften</button></p></section>
 <div id="spil" hidden>
 <section id="klarSek" class="in" hidden style="padding-bottom:0"><h2>Holdene er klar</h2><p id="klarTxt" class="mut"></p><p><a id="tilSpil" class="knap">Gå til prøvespillet</a> <button id="igen" hidden>Prøv at føre holdene over igen</button></p></section>
@@ -76,7 +77,7 @@ button[aria-pressed=true]{background:light-dark(#0f5132,#f2c230);border-color:tr
 <p class="mut"><small id="kilde"></small></p></div></section></div></main>
 <p id="svar" class="in" role="status" hidden></p>
 <div id="bar" hidden><div class="in row"><div id="barTxt"></div><button id="ja" class="go">Bekræft</button><button id="nej">Annuller</button></div></div>
-<script src="motor.js?v=9"></script>
+<script src="motor.js?v=10"></script>
 <script>
 {
 const $ = i => document.getElementById(i), NOEGLE = "managerspil-draft-v1";
@@ -114,7 +115,10 @@ const faelles = {
   vaelg: id => rpc("vaelg", { p_nr: t.valg.length, p_id: id }),
   fortryd: () => rpc("fortryd", { p_nr: t.valg.length }),
   opsaet: liste => rpc("opsaet", { p_managere: liste }),
-  start: () => rpc("start", { p_liste: [...ting.values()].map(x => ({ id: x.id, navn: x.navn, klub: x.klub ?? x.navn, pos: x.pos })) }),
+  async start() {
+    if (t.spil) { await hentStyrke(); if (!styrke && t.fuld.some(x => x.computer)) return "Spillernes styrke kunne ikke hentes. Prøv igen."; }
+    return rpc("start", { p_liste: [...ting.values()].map(x => ({ id: x.id, navn: x.navn, klub: x.klub ?? x.navn, pos: x.pos, ...(t.spil && styrke?.has(x.id) && { styrke: styrke.get(x.id) }) })) });
+  },
   vinter: (ind, ud, stop) => rpc("vinter_vaelg", { p_nr: t.valg.length, p_ind: ind, p_ud: ud, p_stop: !!stop }),
   deltagere: navne => rpc("deltagere", { p_navne: navne }),
   slet: () => rpc("slet", {}),
@@ -320,23 +324,20 @@ function visSpil(slut) {
     return li;
   }));
   $("ledige").replaceChildren(...((t.ledige ?? []).length ? t.ledige.map(navn => { const b = el("button", "+ " + navn); b.setAttribute("aria-label", "Inviter " + navn); b.onclick = () => saet(n => { if (!n.includes(navn)) n.push(navn); }); return b; }) : [el("p", "Alle er med.", "mut")]));
-  $("lod").disabled = $("startS").disabled = $("invit").disabled = l.length < 2;
+  $("nyComp").disabled = l.length > 9; $("nyComp").onclick = () => saet(n => { let i = 1; while (n.includes("Computer " + i)) i++; n.push("Computer " + i); });
+  $("lod").disabled = $("startS").disabled = l.length < 2; $("invit").disabled = t.fuld.filter(x => !x.computer).length < 2;
 }
-// Styrker til forslag: point i sæsonen indtil nu, så forslagene er spillere, der er i brug
+// Styrken er point efter spillets regler i denne og sidste sæson. Den regnes ud i oversigt/proeve.json, så prøvespillets computerhold bruger den samme.
 let styrke = null;
 async function hentStyrke() {
-  if (styrke) return; styrke = new Map();
-  try {
-    const k = await (await fetch(APP + "proeve.json")).json(), pos = new Map(k.spillere.map(x => [x[0], x[3]]));
-    for (const [i, l] of Object.entries(k.ev)) { const p = k.point[pos.get(i)]; if (p) styrke.set(i, l.reduce((s, [n, g, st, a]) => s + g * p[2] + st * p[3] + (k.kampe[n][3] ? a * p[1] : 0), 0)); }
-    for (const [i, l] of Object.entries(k.gk)) styrke.set("g:" + i, l.reduce((s, [n, c]) => s + (k.kampe[n][3] ? c ? 0 : k.point.GK[0] : 0), 0));
-  } catch {}
+  if (styrke) return;
+  try { const k = (await (await fetch(APP + "proeve.json")).json()).styrke; if (k) styrke = new Map(Object.entries(k).map(([i, x]) => [i[0] === "k" ? "g:" + i : i, x])); } catch {}
 }
 // En lovlig spiller, der får truppen til at ende med 1 målmand, 6 i forsvaret, 6 på midten og 5 i angrebet
 function forslag() {
   const st = status(), maal = { G: 1, D: 6, M: 6, F: 5 }, mangler = Object.keys(maal).filter(p => st.p[p] < maal[p]);
   const alle = [...ting.values()].filter(x => !Motor.fejl(t, x.id, kendt, st)), c = st.antal < 18 && mangler.length ? alle.filter(x => mangler.includes(x.pos)) : alle, l = c.length ? c : alle;
-  const v = l.map(x => .2 + (styrke.get(x.id) ?? 0)); let r = Math.random() * v.reduce((a, b) => a + b, 0), i = 0;
+  const v = l.map(x => .2 + Math.max(0, styrke?.get(x.id) ?? 0)); let r = Math.random() * v.reduce((a, b) => a + b, 0), i = 0;
   while (i < l.length - 1 && (r -= v[i]) > 0) i++;
   return l[i].id;
 }
@@ -448,7 +449,7 @@ $("ryd").onclick = () => { filter = ""; $("soeg").value = $("land").value = ""; 
 $("mere").onclick = () => { vises += 100; visListe(); };
 $("hvem").onchange = () => { foelg = false; visHold(); };
 
-if (appKode) lobby(); else fetch("data/spillere.json?v=9").then(r => { if (!r.ok) throw 0; return r.json(); }).then(async d => {
+if (appKode) lobby(); else fetch("data/spillere.json?v=10").then(r => { if (!r.ok) throw 0; return r.json(); }).then(async d => {
   const k = new Map(d.klubber.map(x => [x.id, x]));
   const ind = x => ting.set(x.id, { ...x, s: norm([x.navn, x.klub].join(" ")) });
   for (const s of d.spillere) { const c = k.get(s.klub); ind({ id: s.id, navn: s.navn, pos: s.pos, klub: c.navn, land: c.land, k: c.id }); }
@@ -471,7 +472,7 @@ if (appKode) lobby(); else fetch("data/spillere.json?v=9").then(r => { if (!r.ok
 addEventListener("hashchange", () => location.reload());
 // Browseren kan gemme en gammel udgave af siden. Når version.txt er nyere end VERSION, hentes siden igen på en ny adresse.
 // Ved hver ændring: hæv VERSION, version.txt og ?v= på motor.js og spillere.json til samme tal.
-const VERSION = 9;
+const VERSION = 10;
 async function tjekVersion() {
   try {
     const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" }), ny = r.ok ? parseInt(await r.text(), 10) : 0;
