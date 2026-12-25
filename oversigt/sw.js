@@ -31,11 +31,15 @@ self.addEventListener('fetch', e => {
   })());
 });
 
-// Beskeder om holdfristen og om bytter. Kommer kun til dem, der selv har slået dem til.
+// Beskeder om holdfristen, bytter, skader, draften og (til arrangøren) fejlmeldinger. Kommer kun til dem, der selv har slået dem til.
+const SIDER = { bytte: './#bytter', skade: './#mig', melding: './#arr' };
 self.addEventListener('push', e => {
   let b = {};
   try { b = e.data.json(); } catch {}
-  e.waitUntil(self.registration.showNotification(b.titel || 'Managerspil', { body: b.tekst || '', icon: 'ikon-192.png', badge: 'ikon-192.png', tag: b.slags === 'bytte' ? 'bytte-' + (b.titel || '') : 'frist', data: b.slags === 'bytte' ? './#bytter' : './#mig', lang: 'da' }));
+  const draft = b.slags === 'draft', link = draft && /^\.\.\/#[0-9a-f]{32}$/.test(b.link || '') ? b.link : SIDER[b.slags] || './#mig';
+  // en ny tur i draften erstatter den gamle besked, men ringer igen
+  const tag = draft ? 'draft' : SIDER[b.slags] ? b.slags + '-' + (b.titel || '') : 'frist';
+  e.waitUntil(self.registration.showNotification(b.titel || 'Managerspil', { body: b.tekst || '', icon: 'ikon-192.png', badge: 'ikon-192.png', tag, renotify: draft, data: link, lang: 'da' }));
 });
 
 self.addEventListener('notificationclick', e => {
@@ -43,8 +47,8 @@ self.addEventListener('notificationclick', e => {
   e.waitUntil((async () => {
     const aabne = await self.clients.matchAll({ type: 'window' });
     const side = e.notification.data || './#mig';
-    if (!aabne.length) return self.clients.openWindow(side);
-    await aabne[0].focus();
-    return aabne[0].navigate(side).catch(() => {});
+    // draften ligger uden for appens mappe, og ikke alle browsere kan føre et åbent vindue derhen
+    const vindue = aabne.length ? await aabne[0].navigate(side).catch(() => null) : null;
+    return vindue ? vindue.focus() : self.clients.openWindow(side);
   })());
 });
