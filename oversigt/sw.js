@@ -32,21 +32,35 @@ self.addEventListener('fetch', e => {
 });
 
 // Beskeder om holdfristen, bytter, skader, draften og (til arrangøren) fejlmeldinger. Kommer kun til dem, der selv har slået dem til.
-const SIDER = { bytte: './#bytter', skade: './#mig', melding: './#arr' };
+// De seneste 20 gemmes på enheden, så appen kan vise hele teksten. Et tryk åbner den side, beskeden handler om. r=1: kun det rigtige spil
+const SIDER = { bytte: '&r=1#bytter', skade: '#mig', melding: '&r=1#arr', frist: '&r=1#mig' };
+let sidst = Promise.resolve();
+const ret = f => sidst = sidst.then(async () => {
+  const lager = await caches.open('beskeder'), r = await lager.match('beskeder.json');
+  await lager.put('beskeder.json', new Response(JSON.stringify(f(r ? await r.json() : []).slice(0, 20))));
+}).catch(() => {});
+
 self.addEventListener('push', e => {
   let b = {};
   try { b = e.data.json(); } catch {}
-  const draft = b.slags === 'draft', link = draft && /^\.\.\/#[0-9a-f]{32}$/.test(b.link || '') ? b.link : SIDER[b.slags] || './#mig';
+  const draft = b.slags === 'draft', slags = draft || SIDER[b.slags] ? b.slags : 'frist';
+  const link = draft && /^\.\.\/#[0-9a-f]{32}$/.test(b.link || '') ? b.link : undefined, id = Date.now();
+  const titel = b.titel || 'Managerspil', tekst = b.tekst || '';
   // en ny tur i draften erstatter den gamle besked, men ringer igen
-  const tag = draft ? 'draft' : SIDER[b.slags] ? b.slags + '-' + (b.titel || '') : 'frist';
-  e.waitUntil(self.registration.showNotification(b.titel || 'Managerspil', { body: b.tekst || '', icon: 'ikon-192.png', badge: 'ikon-192.png', tag, renotify: draft, data: link, lang: 'da' }));
+  const tag = draft ? 'draft' : slags === 'frist' ? 'frist' : slags + '-' + titel;
+  e.waitUntil((async () => {
+    await ret(l => [{ id, tid: id, titel, tekst, slags, link }, ...l.filter(x => !draft || x.slags !== 'draft')]);
+    await self.registration.showNotification(titel, { body: tekst, icon: 'ikon-192.png', badge: 'ikon-192.png', tag, renotify: draft, data: { id, link, til: link || './?b=' + id + (SIDER[slags] || '#mig') }, lang: 'da' });
+    for (const v of await self.clients.matchAll({ type: 'window' })) v.postMessage('besked');
+  })());
 });
 
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   e.waitUntil((async () => {
+    const d = e.notification.data || {}, side = d.til || (typeof d === 'string' ? d : './#mig');
+    if (d.link) await ret(l => l.map(x => x.id === d.id ? { ...x, laest: true } : x));
     const aabne = await self.clients.matchAll({ type: 'window' });
-    const side = e.notification.data || './#mig';
     // draften ligger uden for appens mappe, og ikke alle browsere kan føre et åbent vindue derhen
     const vindue = aabne.length ? await aabne[0].navigate(side).catch(() => null) : null;
     return vindue ? vindue.focus() : self.clients.openWindow(side);
