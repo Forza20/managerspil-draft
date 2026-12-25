@@ -59,6 +59,7 @@ button[aria-pressed=true]{background:light-dark(#0f5132,#f2c230);border-color:tr
 <div><h2>Inviter andre</h2><p class="mut">Tryk på dem, der skal være med.</p><div id="ledige" class="row" style="margin-top:14px"></div><p class="mut" style="margin-top:18px">De får ikke selv besked, så fortæl dem, at draften er klar.</p><p><button id="invit">Kopiér en besked til dem</button></p>
 <h2 style="margin-top:36px">Computere</h2><p class="mut">En computer vælger selv den bedste ledige spiller, når den har tur. Styrken er point i denne og sidste sæson.</p><p><button id="nyComp">+ Computer</button></p></div></div>
 <p><button id="startS" class="go">Start draften</button> <button class="sletD">Slet draften</button></p></section>
+<p id="besked" class="in mut" hidden style="padding-bottom:0"></p>
 <div id="spil" hidden>
 <section id="klarSek" class="in" hidden style="padding-bottom:0"><h2>Holdene er klar</h2><p id="klarTxt" class="mut"></p><p><a id="tilSpil" class="knap">Gå til prøvespillet</a> <button id="igen" hidden>Prøv at føre holdene over igen</button></p></section>
 <section id="overSek" class="in" hidden style="padding-bottom:0"><h2>Overfør til sæsonappen</h2><p id="overTxt" class="mut"></p><ul id="overListe" hidden></ul><div class="row" style="margin-top:14px"><button id="over" class="go">Se, hvad der overføres</button></div></section>
@@ -77,7 +78,7 @@ button[aria-pressed=true]{background:light-dark(#0f5132,#f2c230);border-color:tr
 <p class="mut"><small id="kilde"></small></p></div></section></div></main>
 <p id="svar" class="in" role="status" hidden></p>
 <div id="bar" hidden><div class="in row"><div id="barTxt"></div><button id="ja" class="go">Bekræft</button><button id="nej">Annuller</button></div></div>
-<script src="motor.js?v=10"></script>
+<script src="motor.js?v=11"></script>
 <script>
 {
 const $ = i => document.getElementById(i), NOEGLE = "managerspil-draft-v1";
@@ -291,6 +292,7 @@ function vis() {
   if (valgt && (!t.startet || !minTur() || fejlVed(valgt))) { valgt = valgtUd = null; sig("Dit valg er ikke længere muligt. Vælg igen."); }
   const mig = !slut && t.startet && t.mig >= 0 && turNr(t.valg.length).m === t.mig;
   document.title = mig ? "Din tur! Live draft" : "Managerspil live draft";
+  $("besked").hidden = beskeder === null || slut || t.mig < 0;
   $("mrk").hidden = !!kode && !t.arrangoer && !t.spil; $("mrk").textContent = t.spil ? `Prøvedraft oprettet af ${t.mig >= 0 && t.managere[t.mig] === t.leder ? "dig" : t.leder}` : kode ? (t.proeve ? "Testdraft. " : "") + "Du er arrangør og kan vælge for alle" : "Prøveversion: valgene gemmes kun i denne browser";
   $("auto").hidden = !!kode; $("fortryd").hidden = $("forfra").hidden = !t.arrangoer;
   visBar(); visLinks(); visOver();
@@ -303,6 +305,16 @@ function vis() {
   $("koe").replaceChildren(...Array.from({ length: antalValg() - t.valg.length }, (_, i) => turNr(t.valg.length + i).m).filter(m => !V() || !Vinter.stoppet(t, m)).slice(0, 8).map(m => el("span", t.managere[m])));
   $("fortryd").disabled = !t.valg.length; $("auto").disabled = slut;
   visListe(); visHold(); visBraet(); visUd();
+}
+// Fortæller serveren, at draften er fremme på skærmen, så der kun kommer besked på telefonen til dem, der ikke ser med
+let beskeder = null;
+async function meldSet() {
+  if (!kode || document.hidden || !t || t.mig < 0) return;
+  try {
+    const ny = (await rpc("sidst", {}))?.besked ?? null; if (ny === beskeder) return;
+    beskeder = ny; const a = el("a", "Slå beskeder til på Min side i appen"); a.href = APP + (t.app ? "#hold=" + t.app : "#mig");
+    $("besked").replaceChildren(...(ny ? ["Du får besked på telefonen, når det er din tur."] : ["Vil du have besked på telefonen, når det er din tur? ", a, "."])); vis();
+  } catch {}
 }
 // Prøvedraften: opsætning for den, der har oprettet den, og vejen videre til prøvespillet
 const APP = "oversigt/";
@@ -449,7 +461,7 @@ $("ryd").onclick = () => { filter = ""; $("soeg").value = $("land").value = ""; 
 $("mere").onclick = () => { vises += 100; visListe(); };
 $("hvem").onchange = () => { foelg = false; visHold(); };
 
-if (appKode) lobby(); else fetch("data/spillere.json?v=10").then(r => { if (!r.ok) throw 0; return r.json(); }).then(async d => {
+if (appKode) lobby(); else fetch("data/spillere.json?v=11").then(r => { if (!r.ok) throw 0; return r.json(); }).then(async d => {
   const k = new Map(d.klubber.map(x => [x.id, x]));
   const ind = x => ting.set(x.id, { ...x, s: norm([x.navn, x.klub].join(" ")) });
   for (const s of d.spillere) { const c = k.get(s.klub); ind({ id: s.id, navn: s.navn, pos: s.pos, klub: c.navn, land: c.land, k: c.id }); }
@@ -467,12 +479,12 @@ if (appKode) lobby(); else fetch("data/spillere.json?v=10").then(r => { if (!r.o
     }
     if (kode) setTimeout(foelgMed, document.hidden ? 10000 : 2000);
   }
-  await foelgMed();
+  await foelgMed(); meldSet(); setInterval(meldSet, 15000); addEventListener("visibilitychange", meldSet);
 }).catch(() => { $("under").textContent = "Spillerlisten kunne ikke hentes. Genindlæs siden."; });
 addEventListener("hashchange", () => location.reload());
 // Browseren kan gemme en gammel udgave af siden. Når version.txt er nyere end VERSION, hentes siden igen på en ny adresse.
 // Ved hver ændring: hæv VERSION, version.txt og ?v= på motor.js og spillere.json til samme tal.
-const VERSION = 10;
+const VERSION = 11;
 async function tjekVersion() {
   try {
     const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" }), ny = r.ok ? parseInt(await r.text(), 10) : 0;

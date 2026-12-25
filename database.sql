@@ -587,13 +587,62 @@ begin
   return case when found then null else 'Kun den, der har oprettet draften, kan slette den' end;
 end $$;
 
+-- ===== Besked på telefonen, når det er ens tur =====
+-- Genbruger sæsonappens beskeder (skemaet managerpush), så kun de telefoner, der selv har slået dem til, får noget.
+alter table managerdraft.manager add column sidst_set timestamptz;  -- hvornår manageren sidst havde draften fremme på skærmen
+alter table managerdraft.draft add column varslet text;             -- den tur, der sidst er givet besked om: "omgang type nr"
+
+-- Siden kalder denne, mens den er fremme på skærmen. Svarer, om manageren har slået beskeder til i appen.
+create function public.managerdraft_sidst(p_kode text) returns jsonb language sql security definer set search_path = '' as $$
+  update managerdraft.manager m set sidst_set = now() where kode = p_kode
+    returning jsonb_build_object('besked', exists (select 1 from managerpush.abonnement a where a.manager = m.navn))
+$$;
+
+-- Kører hvert minut. Den, der har tur, får én besked pr. tur, og kun hvis han eller hun ikke har set turen på siden.
+-- De første 30 sekunder springes over, så siden kan nå at melde, at den er fremme.
+create function managerdraft.varsl_tur() returns int language plpgsql set search_path = '' as $$
+declare d managerdraft.draft; m managerdraft.manager; n int; nr int; t timestamptz; noegle text; antal int := 0;
+begin
+  for d in select * from managerdraft.draft where case when visning = 'vinter' then v_startet and v_overfoert is null else startet and overfoert is null end
+      and (not proeve or spil and (select aaben from managerproeve.status)) for update skip locked loop
+    select count(*) into n from managerdraft.manager where draft_id = d.id;
+    if d.visning = 'vinter' then
+      select count(*), max(tid) into nr, t from managerdraft.v_valg where draft_id = d.id;
+      select * into m from managerdraft.manager where id = managerdraft.v_tur(d.id, nr);
+    else
+      select count(*), max(tid) into nr, t from managerdraft.valg where draft_id = d.id;
+      select * into m from managerdraft.manager where draft_id = d.id and nr < n * 19 order by plads offset case when nr / n % 2 = 0 then nr % n else n - 1 - nr % n end limit 1;
+    end if;
+    noegle := concat_ws(' ', d.omgang, d.visning, nr);
+    continue when m.id is null or m.computer or d.varslet = noegle or t > now() - interval '30 seconds';
+    if m.sidst_set is null or m.sidst_set < coalesce(t, now() - interval '40 seconds') then
+      continue when not exists (select 1 from managerpush.abonnement where manager = m.navn);
+      perform net.http_post(url := 'https://spihvuokluprvafmchvn.supabase.co/functions/v1/managerspil-paamind', headers := '{"Content-Type":"application/json"}'::jsonb,
+        body := jsonb_build_object('handling', 'besked', 'kode', (select kode from managerpush.indstilling), 'til', jsonb_build_array(m.navn), 'slags', 'draft', 'link', '../#' || m.kode,
+          'titel', case when d.spil then 'Din tur i prøvedraften' when d.visning = 'vinter' then 'Din tur i vinterdraften' else 'Din tur i draften' end,
+          'tekst', format('Runde %s af %s. ', nr / n + 1, case when d.visning = 'vinter' then 6 else 19 end) || case when d.visning = 'vinter' then 'Hent en ny spiller, eller meld pas.' else 'Tryk her, og vælg din næste spiller.' end),
+        timeout_milliseconds := 30000);
+      antal := antal + 1;
+    end if;
+    update managerdraft.draft set varslet = noegle where id = d.id;
+  end loop;
+  -- pg_cron skriver en linje pr. kørsel, så jobbets egne gamle linjer ryddes en gang i timen
+  if extract(minute from now()) = 0 and to_regclass('cron.job_run_details') is not null then
+    execute $q$delete from cron.job_run_details where jobid = (select jobid from cron.job where jobname = 'managerdraft_tur') and end_time < now() - interval '1 day'$q$;
+  end if;
+  return antal;
+end $$;
+do $$ begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then perform cron.schedule('managerdraft_tur', '* * * * *', 'select managerdraft.varsl_tur()'); end if;
+end $$;
+
 revoke all on all functions in schema managerdraft from public, anon, authenticated;
 revoke execute on function public.managerdraft_hent(text,bigint), public.managerdraft_vaelg(text,int,text), public.managerdraft_fortryd(text,int),
   public.managerdraft_opsaet(text,jsonb), public.managerdraft_start(text,text[],jsonb), public.managerdraft_nulstil(text), public.managerdraft_visning(text,text),
   public.managerdraft_vinter_orden(text,int[],int[]), public.managerdraft_vinter_vaelg(text,int,text,text,boolean), public.managerdraft_overfoer(text,boolean),
-  public.managerdraft_mine(text), public.managerdraft_ny(text), public.managerdraft_deltagere(text,text[]), public.managerdraft_slet(text)
+  public.managerdraft_mine(text), public.managerdraft_ny(text), public.managerdraft_deltagere(text,text[]), public.managerdraft_slet(text), public.managerdraft_sidst(text)
   from public, authenticated;
 grant execute on function public.managerdraft_hent(text,bigint), public.managerdraft_vaelg(text,int,text), public.managerdraft_fortryd(text,int),
   public.managerdraft_opsaet(text,jsonb), public.managerdraft_start(text,text[],jsonb), public.managerdraft_nulstil(text), public.managerdraft_visning(text,text),
   public.managerdraft_vinter_orden(text,int[],int[]), public.managerdraft_vinter_vaelg(text,int,text,text,boolean), public.managerdraft_overfoer(text,boolean),
-  public.managerdraft_mine(text), public.managerdraft_ny(text), public.managerdraft_deltagere(text,text[]), public.managerdraft_slet(text) to anon;
+  public.managerdraft_mine(text), public.managerdraft_ny(text), public.managerdraft_deltagere(text,text[]), public.managerdraft_slet(text), public.managerdraft_sidst(text) to anon;
