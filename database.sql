@@ -348,6 +348,8 @@ begin
   if d.v_startet then return 'Vinterdraften er startet'; end if;
   if to_regprocedure('managerhold.til_draft()') is null then return 'Sæsonappen er ikke klar til vinterdraften endnu'; end if;
   execute 'select managerhold.til_draft()' into a;
+  if exists (select 1 from jsonb_array_elements(a) y where jsonb_typeof(y->'gk') is distinct from 'array' or jsonb_typeof(y->'spillere') is distinct from 'array') then
+    return 'Der er ingen hold i sæsonappen endnu. Vinterdraften kan starte, når sommerdraften er ført over til appen.'; end if;
   if d.proeve then
     if (select count(*) from managerdraft.manager where draft_id = d.id) > jsonb_array_length(a) then
       return 'Testdraften kan højst have ' || jsonb_array_length(a) || ' managere om vinteren'; end if;
