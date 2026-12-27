@@ -1,86 +1,112 @@
 <!DOCTYPE html>
 <html lang="da"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#f9f9f9" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0c1410" media="(prefers-color-scheme: dark)">
 <title>Managerspil live draft</title>
 <meta name="claude:search" content="Live snake draft til et fantasy-managerspil i fodbold. Sommerdraft over 18 runder, hvor managerne på skift vælger spillere og mindst én målmand (en klub), og vinterdraft over 6 runder, hvor man bytter en spiller ud for hver ny. Siden viser hvem der har tur, en søgbar spillerliste med filtre, et draftbræt runde for runde og hver managers hold.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0c1410);--ink:light-dark(#122017,#e6efe8);--mut:light-dark(#56645a,#9aaa9e);--line:light-dark(#dbe3dc,#26352c);--soft:light-dark(#edf4ee,#15211a);--acc:#f2c230;--deep:#0b3324}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+/* Samme udtryk som appen: managerspil/layout/udtryk.md */
+:root{color-scheme:light dark;--top:light-dark(#f9f9f9,#0c1410);--side:light-dark(#eef1ee,#080e0b);--kort:light-dark(#fff,#111b16);--felt:light-dark(#f1f5f2,#18251e);--line:light-dark(#dbe3dc,#26352c);--ink:light-dark(#122017,#e6efe8);--mut:light-dark(#56645a,#9aaa9e);--gem:light-dark(#0f5132,#f2c230);--paa:light-dark(#fff,#122017);--slet:light-dark(#b3261e,#f2938c);--acc:#f2c230}
+:root[data-theme=light],:root[data-mode=light]{color-scheme:light}:root[data-theme=dark],:root[data-mode=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}html{scroll-padding-top:80px}
+body{margin:0;background:var(--side);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;min-height:100vh;display:flex;flex-direction:column}main{flex:1}
 h1,h2,.n{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:700;line-height:1.05;margin:0}
-h1{font-size:clamp(34px,6vw,52px)}h2{font-size:28px}p{margin:8px 0 0;max-width:68ch}
-.in{max-width:1240px;margin:0 auto;padding:24px max(16px,3vw)}
-.mut{color:var(--mut)}small{font-size:14px}
-header{background:var(--deep);color:#fff;color-scheme:dark;--mut:#b5cdbf}
-.test{display:inline-block;background:var(--acc);color:#122017;border-radius:6px;padding:6px 12px;margin:0 0 16px;font-weight:500}
-#koe{display:flex;gap:8px;overflow-x:auto;margin-top:18px;padding-bottom:4px}
-#koe span{flex:none;padding:8px 14px;border-radius:8px;background:#ffffff1c;font-weight:600}#koe span:first-child{background:var(--acc);color:#122017}
-button,select,input{font:600 16px Barlow,sans-serif;min-height:44px;border-radius:8px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);padding:0 14px;max-width:100%}
-input,select{font-weight:500}button{cursor:pointer}button:disabled{opacity:.45;cursor:default}
-.go{background:var(--acc);border-color:var(--acc);color:#122017}
-:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+h1{font-size:clamp(34px,5vw,52px);letter-spacing:-.005em;overflow-wrap:anywhere}h2{font-size:clamp(25px,2.6vw,32px)}p{margin:8px 0 0;max-width:68ch}.mut{color:var(--mut)}small{font-size:14px}
+.ik{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.in{width:100%;max-width:calc(1240px + 2*max(16px,3vw));margin:0 auto;padding-inline:max(16px,3vw)}
+/* top */
+#top{position:sticky;top:0;z-index:8;background:var(--top);border-bottom:1px solid var(--line)}#top .in{min-height:64px;display:flex;align-items:center;gap:8px}
+.mrk{display:flex;align-items:center;gap:10px;color:var(--ink);text-decoration:none;margin-right:auto}.mrk svg{width:36px;height:36px;flex:none}.mrk .n{font-size:25px}
+#mode{border-color:transparent;background:none;color:var(--mut);padding:0 12px;display:flex;align-items:center}#mode::before{content:"";width:18px;height:18px;border-radius:50%;border:2px solid currentColor;background:linear-gradient(90deg,currentColor 50%,transparent 50%)}
+header{background:var(--top);border-bottom:1px solid var(--line)}header .in{padding-block:clamp(20px,3vw,36px)}
+#tilbage{margin:0 0 14px}#tilbage a{display:inline-flex;align-items:center;gap:6px;min-height:44px;color:var(--mut);font-weight:500;text-decoration:none}#tilbage a:hover{color:var(--ink)}
+.test{display:table;border:1px solid var(--line);background:var(--kort);border-radius:10px;padding:5px 12px;margin:0 0 12px;font-size:15px;font-weight:500}
+#koe{display:flex;gap:6px;overflow-x:auto;margin-top:18px;scrollbar-width:none}#koe span{flex:none;padding:7px 13px;border-radius:10px;background:light-dark(#e4eae5,#1b2821);color:var(--mut);font-weight:600;font-size:15px}#koe span:first-child{background:var(--acc);color:#122017}
+/* kort og felter */
+main{width:100%;max-width:calc(1240px + 2*max(16px,3vw));margin:0 auto;padding:20px max(16px,3vw) 48px;display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-content:start}#spil{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+.kort{padding:clamp(18px,2.4vw,32px);background:var(--kort);border:1px solid var(--line);border-radius:16px;box-shadow:0 1px 2px light-dark(#12201710,#0000)}
+.felt{padding:16px 18px;background:var(--felt);border-radius:12px}.kort .kort{padding:0;border:0;box-shadow:none}
+.cols{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:18px;align-items:start}#opsaetV .cols{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:22px}
+#opsaetS,.stak{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-.cols{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:clamp(24px,4vw,48px)}
-@media(max-width:800px){.cols{grid-template-columns:minmax(0,1fr)}}
-ul,ol{list-style:none;margin:14px 0 0;padding:0}li{display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
-li>div{flex:1;line-height:1.3}li b{font-weight:600}li .n{width:32px;font-size:20px;flex:none}
-#soeg{flex:1 1 200px}#raekke li,#links li{flex-wrap:wrap}#raekke input{flex:1 1 210px}#links div{flex:1 1 200px;overflow-wrap:anywhere}#ny input{flex:1 1 210px}
-a.knap{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:8px;font-weight:600;text-decoration:none;background:var(--acc);color:#122017}
-.trin{counter-reset:t}.trin li{counter-increment:t;align-items:baseline}.trin li:before{content:counter(t);font-weight:700;width:20px;flex:none}.fh{font-weight:600;margin-top:18px}.scroll{overflow-x:auto;margin-top:14px}table{border-collapse:collapse;width:100%;font-size:14px;line-height:1.25}
-th,td{padding:7px 8px;border:1px solid var(--line);text-align:start;vertical-align:top;min-width:104px}th:first-child{min-width:44px;width:44px}
-thead th{background:var(--soft)}td.nu{background:var(--acc);color:#122017;font-weight:600}
-summary{cursor:pointer;min-height:44px;padding:8px 0}li input{flex:1}#svar{position:sticky;bottom:0;max-width:none;margin:0;background:var(--acc);color:#122017;font-weight:600;z-index:4;padding-block:12px}
-#bar{position:sticky;bottom:0;background:var(--deep);color:#fff;color-scheme:dark;z-index:5}#bar .in{padding-block:12px}#bar .row>div{flex:1 1 200px}
-button[aria-pressed=true]{background:light-dark(#0f5132,#f2c230);border-color:transparent;color:light-dark(#fff,#122017)}
-#klub{flex:0 1 220px}
-.soft{background:var(--soft)}
-</style></head><body>
-<header><div class="in"><p id="tilbage" hidden style="margin:0 0 12px"><a style="color:inherit" href="#">Alle dine prøvedrafter</a></p><p class="test" id="mrk" hidden></p>
+@media(min-width:861px){#vaelg[hidden]+.kort{grid-column:1/-1}#vaelg[hidden]+.kort #hold{columns:2;column-gap:40px}#hold li{break-inside:avoid}}
+/* knapper og felter til indtastning */
+button,select,input,a.knap{font:600 16px Barlow,sans-serif;min-height:44px;border-radius:10px;border:1.5px solid var(--line);background-color:var(--kort);color:var(--ink);padding:0 14px;max-width:100%}
+input,select{font-weight:500}button,a.knap{cursor:pointer}a.knap{display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}button:disabled{opacity:.45;cursor:default}
+input::placeholder{color:var(--mut);opacity:1}
+select{appearance:none;padding-right:36px;text-overflow:ellipsis;background:var(--kort) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%23809086' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1.500 1.500 4.500 4.500 4.500-4.500'/%3E%3C/svg%3E") no-repeat right 13px center/12px}
+:is(button,a.knap):not(:disabled,.go,[aria-pressed=true]):hover{border-color:var(--mut)}#mode:hover{border-color:transparent!important;color:var(--ink);background:light-dark(#e9eeea,#1a2720)}:is(button,a.knap):not(:disabled):active{transform:translateY(1px)}
+.go,a.knap.go{background:var(--acc);border-color:var(--acc);color:#122017}.go:not(:disabled):hover{background:#ffd24a}p:has(>button,>a.knap){margin-top:16px;max-width:none;display:flex;flex-wrap:wrap;gap:10px}a{color:inherit;text-underline-offset:3px}.stor,a.knap.stor{min-height:54px;padding:0 26px;font-size:18px;border-radius:12px}
+.sletD,.ro{color:var(--slet)}button[aria-pressed=true]{background:var(--gem);border-color:transparent;color:var(--paa)}
+:focus-visible{outline:3px solid light-dark(#0f5132,#f2c230);outline-offset:2px}
+.seg{display:inline-flex;gap:3px;padding:3px;border-radius:12px;background:light-dark(#e4eae5,#1b2821);max-width:100%}.seg button{border-color:transparent!important;border-radius:9px;min-height:44px;background:none;color:var(--mut)}.seg button[aria-pressed=true]{background:var(--gem);color:var(--paa)}.seg button:hover:not([aria-pressed=true]){color:var(--ink)}
+/* lister */
+ul,ol{list-style:none;margin:14px 0 0;padding:0}li{display:flex;gap:8px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}li:last-child{border-bottom:0}
+li>div{flex:1;line-height:1.3;overflow-wrap:anywhere}li b{font-weight:600}li .n{width:28px;font-size:22px;flex:none;color:var(--mut)}
+#lobbyListe{display:grid;gap:10px}#lobbyListe li{border:0;border-radius:12px;background:var(--felt);padding:14px 16px;flex-wrap:wrap}#lobbyListe div{flex:1 1 210px}
+#raekke li,#links li,#venner li{flex-wrap:wrap}#raekke input,#ny input{flex:1 1 210px}#links div{flex:1 1 200px}#venner div{flex:1 1 100%;font-weight:600}
+.trin{counter-reset:t}.trin li{counter-increment:t;align-items:baseline;gap:14px;max-width:76ch}.trin li:before{content:counter(t);font:700 24px/1 "Barlow Condensed",sans-serif;color:var(--gem);width:16px;flex:none}
+.fh{font-weight:600;margin-top:18px}#nyVen input{flex:1 1 170px}#antalComp{min-width:150px;text-align:center}.taeller button{width:44px;padding:0;font-size:20px}
+#soeg{flex:1 1 220px}#land{flex:0 1 170px}#klub{flex:0 1 210px}#hvem{width:100%}
+summary{cursor:pointer;min-height:44px;padding:8px 0;font-size:18px}
+/* draftbrættet */
+.scroll{overflow-x:auto;margin-top:14px}table{border-collapse:separate;border-spacing:4px;width:100%;font-size:14px;line-height:1.25}
+th,td{padding:8px 10px;border-radius:8px;text-align:start;vertical-align:top;min-width:108px}td{background:var(--felt);height:38px}td:empty{background:none;box-shadow:inset 0 0 0 1px var(--line)}thead th{font-weight:600;vertical-align:bottom}
+th:first-child{position:sticky;left:0;background:var(--kort);min-width:40px;width:40px;padding-inline:6px;color:var(--mut);font-weight:600}td.nu{background:var(--acc);color:#122017;font-weight:600}
+/* nederst på skærmen */
+#svar{position:sticky;bottom:0;max-width:none;margin:0;background:light-dark(#122017,#e6efe8);color:light-dark(#fff,#122017);font-weight:600;z-index:4;padding-block:14px calc(14px + env(safe-area-inset-bottom))}
+#bar{position:sticky;bottom:0;background:var(--kort);border-top:1px solid var(--line);border-radius:18px 18px 0 0;box-shadow:0 -10px 36px light-dark(#12201726,#0009);z-index:5}#bar .in{padding-block:14px calc(14px + env(safe-area-inset-bottom))}#barTxt{flex:1 1 240px;font-size:18px;font-weight:600;line-height:1.3}#bar button{min-height:50px;min-width:130px}
+@media(max-width:860px){.cols,#opsaetV .cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){html{scroll-padding-top:68px}#top .in{min-height:56px}.mrk svg{width:32px;height:32px}.mrk .n{font-size:23px}main{padding:12px 10px 28px}main,#spil,#opsaetS,.stak,.cols{gap:12px}.kort{padding:18px 14px;border-radius:14px}.felt{padding:14px}
+#pos{display:flex}#pos button{flex:1 1 auto;padding:0 4px;font-size:15px}#soeg{flex-basis:100%}#land,#klub{flex:1 1 130px}#raekke li .n{flex:0 0 28px}#raekke li input:first-of-type{flex-basis:200px}#raekke li input[type=email]{flex-basis:100%}#raekke button:last-child{margin-left:auto}#bar button{flex:1}.stor{width:100%}th,td{min-width:96px}}
+@media(prefers-reduced-motion:no-preference){button,a.knap{transition:background-color .15s,border-color .15s,color .15s}}
+</style><script>try{const m=localStorage.getItem("managerspil-farver");if(m==="dark"||m==="light")document.documentElement.dataset.mode=m}catch{}</script></head><body>
+<div id="top"><div class="in"><a class="mrk til" href="oversigt/" aria-label="Managerspil, til appen"><svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="11" fill="#0f5132"/><g fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="1.3"><circle cx="24" cy="24" r="12.5"/><path d="M0 24h48"/></g><path fill="none" stroke="#f2c230" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round" d="M10 35h7v-7.500h8V20h7.500v-6.500"/><circle cx="37" cy="13" r="3.800" fill="#fff"/></svg><b class="n">Managerspil</b></a><button id="mode"></button><a class="knap til" href="oversigt/"><svg class="ik" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Til appen</a></div></div>
+<header><div class="in"><p id="tilbage" hidden><a href="#"><svg class="ik" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Alle dine prøvedrafter</a></p><p class="test" id="mrk" hidden></p>
 <h1 id="titel">Live draft</h1><p id="under" class="mut" aria-live="polite">Henter spillerlisten</p><div id="koe" hidden></div></div></header>
 <main>
-<section id="skift" class="in" hidden style="padding-bottom:0"><div class="row" role="group" aria-label="Vælg draft"><button data-t="sommer">Sommerdraft</button><button data-t="vinter">Vinterdraft</button></div><p class="mut"><small>Skiftet gælder for alle. Den anden draft bliver gemt.</small></p></section>
-<section id="opsaet" class="in" hidden><h2>Managere og rækkefølge</h2>
+<section id="skift" hidden><div class="seg" role="group" aria-label="Vælg draft"><button data-t="sommer">Sommerdraft</button><button data-t="vinter">Vinterdraft</button></div><p class="mut"><small>Skiftet gælder for alle. Den anden draft bliver gemt.</small></p></section>
+<section id="opsaet" class="kort" hidden><h2>Managere og rækkefølge</h2>
 <p class="mut">Skriv managerne ind i den rækkefølge, de skal vælge. Den øverste vælger først, og så går det oppefra og ned. I næste runde går det nedefra og op, og sådan skifter det hele vejen. Kun du kan se mailadresserne.</p>
 <ol id="raekke"></ol>
 <form id="ny" class="row" style="margin-top:14px"><input id="nyt" aria-label="Navn på ny manager" placeholder="Navn" maxlength="24" required><input id="nymail" type="email" aria-label="Mailadresse på ny manager" placeholder="Mailadresse" maxlength="254" autocomplete="off" required><button>Tilføj manager</button></form>
-<div id="forhaand"></div><p><button id="start" class="go">Start draften</button></p></section>
-<section id="opsaetV" class="in" hidden><h2>Rækkefølge i vinterdraften</h2>
+<div id="forhaand"></div><p><button id="start" class="go stor">Start draften</button></p></section>
+<section id="opsaetV" class="kort" hidden><h2>Rækkefølge i vinterdraften</h2>
 <p class="mut">Hver manager kan hente op til 6 nye spillere og afgiver én for hver ny. Der er 6 runder, og man kan melde pas. Afgivne spillere kan vælges af de andre.</p>
-<div class="cols" style="margin-top:22px"><div><h2>Stillingen 31. december</h2><p class="mut">Den førende øverst. Bruges i runde 1 og 2.</p><ol id="ordenA"></ol><p><button id="hentStil">Hent stillingen fra appen</button></p></div>
-<div><h2>Sidste sæsons placering</h2><p class="mut">Vinderen øverst og nye deltagere nederst. Bruges i runde 3 til 6. Den følger rækkefølgen fra sommerdraften, til du retter den.</p><ol id="ordenB"></ol></div></div>
+<div class="cols"><div class="felt"><h2>Stillingen 31. december</h2><p class="mut">Den førende øverst. Bruges i runde 1 og 2.</p><ol id="ordenA"></ol><p><button id="hentStil">Hent stillingen fra appen</button></p></div>
+<div class="felt"><h2>Sidste sæsons placering</h2><p class="mut">Vinderen øverst og nye deltagere nederst. Bruges i runde 3 til 6. Den følger rækkefølgen fra sommerdraften, til du retter den.</p><ol id="ordenB"></ol></div></div>
 <div id="forhaandV"></div><p id="proeveTxt" class="mut">Det er en testdraft, så managerne får de trupper, der ligger i sæsonappen nu, fordelt efter rækkefølgen. Sæsonappen bliver ikke ændret.</p>
-<p><button id="startV" class="go">Start vinterdraften</button></p></section>
-<section id="linkSek" class="in" hidden><details open><summary><b>Personlige links til managerne</b></summary>
+<p><button id="startV" class="go stor">Start vinterdraften</button></p></section>
+<section id="linkSek" class="kort" hidden><details open><summary><b>Personlige links til managerne</b></summary>
 <p class="mut">Hver manager kan kun vælge til sit eget hold. "Skriv mail" åbner en færdig mail i dit eget mailprogram, og du sender den selv. Send kun linket til den manager, det tilhører, for det giver adgang til at vælge.</p><ul id="links"></ul></details></section>
-<section id="lobby" class="in" hidden><h2>Dine prøvedrafter</h2><ul id="lobbyListe"></ul><p><button id="opret" class="go">Opret en prøvedraft</button></p>
-<h2 style="margin-top:36px">Sådan fungerer det</h2><ol class="trin"><li>Én opretter draften og inviterer de andre med et tryk på deres navn. En ven, der ikke står på listen, kan tilføjes med navn og får sit eget link. Man vælger selv, om computere skal være med.</li><li>De andre åbner appen med deres eget personlige link og går til draften. Så ligger den på listen her.</li><li>I vælger på skift, til alle har 18 i truppen. Den samme spiller kan kun vælges én gang.</li><li>Når den sidste er valgt, ligger holdene klar i prøvespillet, og I spiller mod hinanden fra 0 point.</li></ol></section>
-<section id="opsaetS" class="in" hidden><div class="cols"><div><h2>Med i draften</h2><p class="mut">Den øverste vælger først. Rækkefølgen vender i hver runde.</p><ol id="medListe"></ol><p><button id="lod">Træk lod om rækkefølgen</button></p></div>
-<div><h2>Inviter andre</h2><p class="mut">Tryk på dem, der skal være med.</p><div id="ledige" class="row" style="margin-top:14px"></div><form id="nyVen" class="row" style="margin-top:22px"><label for="venNavn" style="flex-basis:100%"><b>Står din ven ikke på listen?</b><br><span class="mut">Skriv navnet, så får vennen sit eget link til draften og prøvespillet.</span></label><input id="venNavn" placeholder="Vennens navn" maxlength="24" autocomplete="off" required><button>Tilføj ven</button></form>
-<p class="mut" style="margin-top:22px">De, der står på listen i forvejen, bruger det link, de har. De får ikke selv besked, så fortæl dem, at draften er klar.</p><p><button id="invit">Kopiér en besked til dem</button></p>
-<h2 style="margin-top:36px">Computere</h2><p class="mut">Du bestemmer, om der skal være computere med, og hvor mange. En computer vælger selv den bedste ledige spiller, når den har tur.</p><div class="row" role="group" aria-label="Antal computere" style="margin-top:14px"><button id="faerreComp" aria-label="Færre computere">−</button><b id="antalComp" role="status"></b><button id="nyComp" aria-label="Flere computere">+</button></div></div></div>
-<p><button id="startS" class="go">Start draften</button> <button class="sletD">Slet draften</button></p></section>
-<p id="besked" class="in mut" hidden style="padding-bottom:0"></p>
+<section id="lobby" class="stak" hidden><div class="kort"><h2>Dine prøvedrafter</h2><ul id="lobbyListe"></ul><p><button id="opret" class="go stor">Opret en prøvedraft</button></p></div>
+<div class="kort"><h2>Sådan fungerer det</h2><ol class="trin"><li>Én opretter draften og inviterer de andre med et tryk på deres navn. En ven, der ikke står på listen, kan tilføjes med navn og får sit eget link. Man vælger selv, om computere skal være med.</li><li>De andre åbner appen med deres eget personlige link og går til draften. Så ligger den på listen her.</li><li>I vælger på skift, til alle har 18 i truppen. Den samme spiller kan kun vælges én gang.</li><li>Når den sidste er valgt, ligger holdene klar i prøvespillet, og I spiller mod hinanden fra 0 point.</li></ol></div></section>
+<section id="opsaetS" hidden><div class="cols"><div class="kort"><h2>Med i draften</h2><p class="mut">Den øverste vælger først. Rækkefølgen vender i hver runde.</p><ol id="medListe"></ol><p><button id="lod">Træk lod om rækkefølgen</button></p></div>
+<div class="stak"><div class="kort"><h2>Inviter andre</h2><p class="mut">Tryk på dem, der skal være med.</p><div id="ledige" class="row" style="margin-top:14px"></div><form id="nyVen" class="row" style="margin-top:22px"><label for="venNavn" style="flex-basis:100%"><b>Står din ven ikke på listen?</b><br><span class="mut">Skriv navnet, så får vennen sit eget link til draften og prøvespillet.</span></label><input id="venNavn" placeholder="Vennens navn" maxlength="24" autocomplete="off" required><button>Tilføj ven</button></form>
+<p class="mut" style="margin-top:22px">De, der står på listen i forvejen, bruger det link, de har. De får ikke selv besked, så fortæl dem, at draften er klar.</p><p><button id="invit">Kopiér en besked til dem</button></p></div>
+<div class="kort"><h2>Computere</h2><p class="mut">Du bestemmer, om der skal være computere med, og hvor mange. En computer vælger selv den bedste ledige spiller, når den har tur.</p><div class="row taeller" role="group" aria-label="Antal computere" style="margin-top:14px"><button id="faerreComp" aria-label="Færre computere">−</button><b id="antalComp" role="status"></b><button id="nyComp" aria-label="Flere computere">+</button></div></div></div></div>
+<div class="row"><button id="startS" class="go stor">Start draften</button><button class="sletD">Slet draften</button></div></section>
+<p id="besked" class="mut" hidden style="margin:0"></p>
 <section id="venSek" hidden><h2>Links til dine venner</h2><p class="mut">Send hvert link til den ven, det tilhører. Den, der har linket, kan vælge for vennen.</p><ul id="venner"></ul></section>
 <div id="spil" hidden>
-<section id="klarSek" class="in" hidden style="padding-bottom:0"><h2>Holdene er klar</h2><p id="klarTxt" class="mut"></p><p><a id="tilSpil" class="knap">Gå til prøvespillet</a> <button id="igen" hidden>Prøv at føre holdene over igen</button></p></section>
-<section id="overSek" class="in" hidden style="padding-bottom:0"><h2>Overfør til sæsonappen</h2><p id="overTxt" class="mut"></p><ul id="overListe" hidden></ul><div class="row" style="margin-top:14px"><button id="over" class="go">Se, hvad der overføres</button></div></section>
-<section id="udSek" class="in" hidden style="padding-bottom:0"><h2 id="udTitel"></h2><p class="mut">Hver ny spiller koster én fra din trup.</p><ul id="udListe"></ul><p><button id="udNej">Vælg en anden spiller i stedet</button></p></section>
-<section id="pasSek" class="in" hidden style="padding-bottom:0"><div class="row"><button id="pas">Meld pas i denne runde</button><button id="stop">Hent ikke flere spillere</button></div></section>
-<section class="in cols"><div id="vaelg"><h2 id="hvad"></h2>
-<div id="pos" class="row" role="group" aria-label="Vis" style="margin-top:14px"></div>
+<section id="klarSek" class="kort" hidden><h2>Holdene er klar</h2><p id="klarTxt" class="mut"></p><p><a id="tilSpil" class="knap go stor">Gå til prøvespillet</a> <button id="igen" hidden>Prøv at føre holdene over igen</button></p></section>
+<section id="overSek" class="kort" hidden><h2>Overfør til sæsonappen</h2><p id="overTxt" class="mut"></p><ul id="overListe" hidden></ul><div class="row" style="margin-top:14px"><button id="over" class="go">Se, hvad der overføres</button></div></section>
+<section id="udSek" class="kort" hidden><h2 id="udTitel"></h2><p class="mut">Hver ny spiller koster én fra din trup.</p><ul id="udListe"></ul><p><button id="udNej">Vælg en anden spiller i stedet</button></p></section>
+<section id="pasSek" hidden><div class="row"><button id="pas">Meld pas i denne runde</button><button id="stop">Hent ikke flere spillere</button></div></section>
+<section class="cols"><div id="vaelg" class="kort"><h2 id="hvad"></h2>
+<div id="pos" class="seg" role="group" aria-label="Vis" style="margin-top:14px"></div>
 <div class="row" style="margin-top:10px"><input id="soeg" type="search" placeholder="Søg spiller eller hold" aria-label="Søg spiller eller hold">
 <select id="land" aria-label="Land"><option value="">Alle lande</option></select>
 <select id="klub" aria-label="Hold"></select><button id="ryd">Ryd filtre</button></div>
 <p id="antal" role="status" style="font-weight:600"></p>
 <p id="hjaelp" hidden><button id="foreslaa">Foreslå en spiller</button> <button id="resten">Udfyld resten for alle</button></p><p id="vent" class="mut" hidden></p><ul id="liste"></ul><p><button id="mere" hidden>Vis flere</button></p></div>
-<div><h2>Holdet</h2><div class="row" style="margin-top:14px"><select id="hvem" aria-label="Vis hold for"></select></div><ol id="hold"></ol></div></section>
-<section class="soft"><div class="in"><h2>Draftbræt</h2><div class="scroll"><table id="braet"></table></div>
+<div class="kort"><h2>Holdet</h2><div class="row" style="margin-top:14px"><select id="hvem" aria-label="Vis hold for"></select></div><ol id="hold"></ol></div></section>
+<section class="kort"><h2>Draftbræt</h2><div class="scroll"><table id="braet"></table></div>
 <div class="row" style="margin-top:18px"><button id="fortryd">Fortryd sidste valg</button><button id="auto">Vælg tilfældigt (test)</button><button id="kopi">Kopiér resultatet</button><button id="forfra">Start forfra</button><button class="sletD">Slet draften</button></div>
-<p class="mut"><small id="kilde"></small></p></div></section></div></main>
+<p class="mut"><small id="kilde"></small></p></section></div></main>
 <p id="svar" class="in" role="status" hidden></p>
 <div id="bar" hidden><div class="in row"><div id="barTxt"></div><button id="ja" class="go">Bekræft</button><button id="nej">Annuller</button></div></div>
-<script src="motor.js?v=13"></script>
+<script src="motor.js?v=14"></script>
 <script>
 {
 const $ = i => document.getElementById(i), NOEGLE = "managerspil-draft-v1";
@@ -322,9 +348,15 @@ async function meldSet() {
 }
 // Prøvedraften: opsætning for den, der har oprettet den, og vejen videre til prøvespillet
 const APP = "oversigt/";
+// Vejen tilbage til appen har en fast plads øverst og åbner med ens eget link, når siden kender det
+const tilApp = (kode, gaest) => { for (const a of document.querySelectorAll(".til")) a.href = APP + (kode ? (gaest ? "#proeve=" : "#hold=") + kode : ""); };
+const rod = document.documentElement, moerkt = matchMedia("(prefers-color-scheme: dark)"), erMoerk = () => (rod.dataset.mode || rod.dataset.theme || (moerkt.matches ? "dark" : "light")) === "dark";
+function visMode() { $("mode").title = erMoerk() ? "Lys visning" : "Mørk visning"; $("mode").setAttribute("aria-label", $("mode").title); for (const m of document.querySelectorAll("meta[name=theme-color]")) m.content = erMoerk() ? "#0c1410" : "#f9f9f9"; }
+$("mode").onclick = () => { rod.dataset.mode = erMoerk() ? "light" : "dark"; try { localStorage.setItem("managerspil-farver", rod.dataset.mode); } catch {} visMode(); };
+moerkt.addEventListener("change", visMode); visMode();
 function visSpil(slut) {
   const leder = !!t.spil && t.arrangoer;
-  $("tilbage").hidden = !(t.spil && t.app); if (t.app) $("tilbage").firstElementChild.href = "#hold=" + t.app;
+  $("tilbage").hidden = !(t.spil && t.app); tilApp(t.app, t.gaest); if (t.app) $("tilbage").firstElementChild.href = "#hold=" + t.app;
   $("opsaetS").hidden = !leder || t.startet; for (const b of document.querySelectorAll(".sletD")) b.hidden = !leder;
   $("klarSek").hidden = !(t.spil && t.startet && slut); $("hjaelp").hidden = !(t.spil && t.startet && !slut && minTur()); $("resten").hidden = !leder; $("resten").textContent = fylder ? "Stop" : "Udfyld resten for alle";
   if (!$("klarSek").hidden) {
@@ -341,7 +373,7 @@ function visSpil(slut) {
     return li;
   }));
   const ny = navn => { const b = el("button", "+ " + navn); b.setAttribute("aria-label", "Inviter " + navn); b.onclick = () => saet(n => { if (!n.includes(navn)) n.push(navn); }); return b; };
-  const sletVen = navn => { const b = el("button", "Slet " + navn); b.onclick = () => { bekraeft = { txt: `Slet ${navn}? Linket holder op med at virke.`, f: () => lager.gaestSlet(navn) }; valgt = null; visBar(); $("ja").focus(); }; return b; };
+  const sletVen = navn => { const b = el("button", "Slet " + navn, "ro"); b.onclick = () => { bekraeft = { txt: `Slet ${navn}? Linket holder op med at virke.`, f: () => lager.gaestSlet(navn) }; valgt = null; visBar(); $("ja").focus(); }; return b; };
   $("ledige").replaceChildren(...(t.ledige?.length || t.ledige_gaester?.length ? [...(t.ledige ?? []).map(ny), ...(t.ledige_gaester ?? []).flatMap(n => [ny(n), sletVen(n)])] : [el("p", "Alle er med.", "mut")]));
   const comp = t.fuld.filter(x => x.computer).map(x => x.navn); $("antalComp").textContent = comp.length ? `${comp.length} ${comp.length === 1 ? "computer" : "computere"} er med` : "Ingen computere";
   $("faerreComp").disabled = !comp.length; $("faerreComp").onclick = () => saet(n => { const i = n.findLastIndex(x => comp.includes(x)); if (i >= 0) n.splice(i, 1); });
@@ -353,7 +385,7 @@ function visVenner(leder) {
   $("venSek").hidden = !(leder && t.gaester?.length); if ($("venSek").hidden) return;
   // Under opsætningen står linkene lige under feltet, og når draften er i gang, nederst på siden
   const s = $("venSek"), op = !t.startet; if (op !== (s.previousElementSibling === $("nyVen"))) (op ? $("nyVen") : $("spil")).after(s);
-  s.className = op ? "" : "in"; s.style.cssText = op ? "padding:0;margin-top:22px" : "";
+  s.className = op ? "felt" : "kort"; s.style.marginTop = op ? "22px" : "";
   $("venner").replaceChildren(...t.gaester.map(g => {
     const li = el("li"), b = el("button", "Kopiér besked med link"), url = location.origin + location.pathname + "#hold=" + g.kode;
     const txt = `Hej ${g.navn}. Du er med i min prøvedraft i managerspillet. Her er dit eget link til draften og prøvespillet: ${url}\nGem linket, og send det ikke videre, for det er kun til dig.`;
@@ -408,13 +440,13 @@ async function lobby() {
   };
   const tegn = async () => {
     try {
-      const s = await kald("mine"), ny = JSON.stringify(s); sig("");
+      const s = await kald("mine"), ny = JSON.stringify(s); sig(""); if (!s.fejl) tilApp(appKode, s.gaest);
       if (s.fejl) { $("lobby").hidden = true; $("under").textContent = s.fejl + ". Åbn appen med dit personlige link, og gå til draften derfra."; return; }
       if (ny !== sidst) {
         sidst = ny; $("under").textContent = `Hej ${s.egen}. Her drafter du mod de andre og spiller videre i prøvespillet.`;
-        $("opret").hidden = !!s.gaest; $("opret").disabled = !s.aaben; if (!s.aaben) sig("Prøvespillet er lukket af arrangøren.");
+        $("opret").hidden = !!s.gaest; $("opret").classList.toggle("go", !s.drafter.some(d => d.min_tur)); $("opret").disabled = !s.aaben; if (!s.aaben) sig("Prøvespillet er lukket af arrangøren.");
         $("lobbyListe").replaceChildren(...(s.drafter.length ? s.drafter.map(d => {
-          const li = el("li"), x = el("div"), a = el("a", d.slut ? "Se draften" : d.min_tur ? "Din tur" : "Åbn", "knap"), min = d.leder === s.egen; a.href = "#" + d.kode;
+          const li = el("li"), x = el("div"), a = el("a", d.slut ? "Se draften" : d.min_tur ? "Din tur" : "Åbn", d.min_tur ? "knap go" : "knap"), min = d.leder === s.egen; a.href = "#" + d.kode;
           x.append(el("b", min ? "Din prøvedraft" : `${d.leder} har inviteret dig`), el("br"), el("small", `${d.slut ? "Slut" : d.startet ? "I gang" : "Ikke startet"} · ${d.managere.join(", ")}`, "mut")); li.append(x, a);
           if (d.overfoert) { const g = el("a", "Gå til prøvespillet", "knap"); g.href = APP + "#proeve=" + appKode; li.append(g); }
           return li;
@@ -447,6 +479,7 @@ for (const b of $("skift").querySelectorAll("button")) b.onclick = () => {
 $("hentStil").onclick = async () => {
   let s; try { const r = await fetch("oversigt/stilling.json?t=" + Date.now(), { cache: "no-store" }); if (!r.ok) throw 0; s = await r.json(); } catch { return sig("Stillingen kunne ikke hentes fra appen. Sæt den selv med pilene."); }
   const p = new Map((s.nytaar ?? s.stilling).map(x => [x.navn.toLowerCase(), x.plads])), u = t.managere.filter(x => !p.has(x.toLowerCase()));
+  if (!p.size) return sig("Der er ingen stilling i appen endnu. Sæt rækkefølgen med pilene.");
   if (u.length) return sig("Findes ikke i appens stilling: " + u.join(", ") + ". Sæt rækkefølgen med pilene.");
   if (await iKoe(() => lager.orden([...t.stilling].sort((a, b) => p.get(t.managere[a].toLowerCase()) - p.get(t.managere[b].toLowerCase())), t.sidste))) sig(s.nytaar ? "Stillingen pr. 31. december er hentet." : `Stillingen pr. ${s.slut.split("-").reverse().join(".")} er hentet. Hent den igen efter nytår.`);
 };
@@ -486,7 +519,7 @@ $("ryd").onclick = () => { filter = ""; $("soeg").value = $("land").value = ""; 
 $("mere").onclick = () => { vises += 100; visListe(); };
 $("hvem").onchange = () => { foelg = false; visHold(); };
 
-if (appKode) lobby(); else fetch("data/spillere.json?v=13").then(r => { if (!r.ok) throw 0; return r.json(); }).then(async d => {
+if (appKode) lobby(); else fetch("data/spillere.json?v=14").then(r => { if (!r.ok) throw 0; return r.json(); }).then(async d => {
   const k = new Map(d.klubber.map(x => [x.id, x]));
   const ind = x => ting.set(x.id, { ...x, s: norm([x.navn, x.klub].join(" ")) });
   for (const s of d.spillere) { const c = k.get(s.klub); ind({ id: s.id, navn: s.navn, pos: s.pos, klub: c.navn, land: c.land, k: c.id }); }
@@ -509,7 +542,7 @@ if (appKode) lobby(); else fetch("data/spillere.json?v=13").then(r => { if (!r.o
 addEventListener("hashchange", () => location.reload());
 // Browseren kan gemme en gammel udgave af siden. Når version.txt er nyere end VERSION, hentes siden igen på en ny adresse.
 // Ved hver ændring: hæv VERSION, version.txt og ?v= på motor.js og spillere.json til samme tal.
-const VERSION = 13;
+const VERSION = 14;
 async function tjekVersion() {
   try {
     const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" }), ny = r.ok ? parseInt(await r.text(), 10) : 0;
