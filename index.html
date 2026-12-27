@@ -54,12 +54,14 @@ button[aria-pressed=true]{background:light-dark(#0f5132,#f2c230);border-color:tr
 <section id="linkSek" class="in" hidden><details open><summary><b>Personlige links til managerne</b></summary>
 <p class="mut">Hver manager kan kun vælge til sit eget hold. "Skriv mail" åbner en færdig mail i dit eget mailprogram, og du sender den selv. Send kun linket til den manager, det tilhører, for det giver adgang til at vælge.</p><ul id="links"></ul></details></section>
 <section id="lobby" class="in" hidden><h2>Dine prøvedrafter</h2><ul id="lobbyListe"></ul><p><button id="opret" class="go">Opret en prøvedraft</button></p>
-<h2 style="margin-top:36px">Sådan fungerer det</h2><ol class="trin"><li>Én opretter draften og inviterer de andre med et tryk på deres navn. Mangler I nogen, kan computere være med.</li><li>De andre åbner appen med deres eget personlige link og går til draften. Så ligger den på listen her.</li><li>I vælger på skift, til alle har 18 i truppen. Den samme spiller kan kun vælges én gang.</li><li>Når den sidste er valgt, ligger holdene klar i prøvespillet, og I spiller mod hinanden fra 0 point.</li></ol></section>
+<h2 style="margin-top:36px">Sådan fungerer det</h2><ol class="trin"><li>Én opretter draften og inviterer de andre med et tryk på deres navn. En ven, der ikke står på listen, kan tilføjes med navn og får sit eget link. Man vælger selv, om computere skal være med.</li><li>De andre åbner appen med deres eget personlige link og går til draften. Så ligger den på listen her.</li><li>I vælger på skift, til alle har 18 i truppen. Den samme spiller kan kun vælges én gang.</li><li>Når den sidste er valgt, ligger holdene klar i prøvespillet, og I spiller mod hinanden fra 0 point.</li></ol></section>
 <section id="opsaetS" class="in" hidden><div class="cols"><div><h2>Med i draften</h2><p class="mut">Den øverste vælger først. Rækkefølgen vender i hver runde.</p><ol id="medListe"></ol><p><button id="lod">Træk lod om rækkefølgen</button></p></div>
-<div><h2>Inviter andre</h2><p class="mut">Tryk på dem, der skal være med.</p><div id="ledige" class="row" style="margin-top:14px"></div><p class="mut" style="margin-top:18px">De får ikke selv besked, så fortæl dem, at draften er klar.</p><p><button id="invit">Kopiér en besked til dem</button></p>
-<h2 style="margin-top:36px">Computere</h2><p class="mut">En computer vælger selv den bedste ledige spiller, når den har tur. Styrken er point i denne og sidste sæson.</p><p><button id="nyComp">+ Computer</button></p></div></div>
+<div><h2>Inviter andre</h2><p class="mut">Tryk på dem, der skal være med.</p><div id="ledige" class="row" style="margin-top:14px"></div><form id="nyVen" class="row" style="margin-top:22px"><label for="venNavn" style="flex-basis:100%"><b>Står din ven ikke på listen?</b><br><span class="mut">Skriv navnet, så får vennen sit eget link til draften og prøvespillet.</span></label><input id="venNavn" placeholder="Vennens navn" maxlength="24" autocomplete="off" required><button>Tilføj ven</button></form>
+<p class="mut" style="margin-top:22px">De, der står på listen i forvejen, bruger det link, de har. De får ikke selv besked, så fortæl dem, at draften er klar.</p><p><button id="invit">Kopiér en besked til dem</button></p>
+<h2 style="margin-top:36px">Computere</h2><p class="mut">Du bestemmer, om der skal være computere med, og hvor mange. En computer vælger selv den bedste ledige spiller, når den har tur.</p><div class="row" role="group" aria-label="Antal computere" style="margin-top:14px"><button id="faerreComp" aria-label="Færre computere">−</button><b id="antalComp" role="status"></b><button id="nyComp" aria-label="Flere computere">+</button></div></div></div>
 <p><button id="startS" class="go">Start draften</button> <button class="sletD">Slet draften</button></p></section>
 <p id="besked" class="in mut" hidden style="padding-bottom:0"></p>
+<section id="venSek" hidden><h2>Links til dine venner</h2><p class="mut">Send hvert link til den ven, det tilhører. Den, der har linket, kan vælge for vennen.</p><ul id="venner"></ul></section>
 <div id="spil" hidden>
 <section id="klarSek" class="in" hidden style="padding-bottom:0"><h2>Holdene er klar</h2><p id="klarTxt" class="mut"></p><p><a id="tilSpil" class="knap">Gå til prøvespillet</a> <button id="igen" hidden>Prøv at føre holdene over igen</button></p></section>
 <section id="overSek" class="in" hidden style="padding-bottom:0"><h2>Overfør til sæsonappen</h2><p id="overTxt" class="mut"></p><ul id="overListe" hidden></ul><div class="row" style="margin-top:14px"><button id="over" class="go">Se, hvad der overføres</button></div></section>
@@ -78,7 +80,7 @@ button[aria-pressed=true]{background:light-dark(#0f5132,#f2c230);border-color:tr
 <p class="mut"><small id="kilde"></small></p></div></section></div></main>
 <p id="svar" class="in" role="status" hidden></p>
 <div id="bar" hidden><div class="in row"><div id="barTxt"></div><button id="ja" class="go">Bekræft</button><button id="nej">Annuller</button></div></div>
-<script src="motor.js?v=12"></script>
+<script src="motor.js?v=13"></script>
 <script>
 {
 const $ = i => document.getElementById(i), NOEGLE = "managerspil-draft-v1";
@@ -122,6 +124,8 @@ const faelles = {
   },
   vinter: (ind, ud, stop) => rpc("vinter_vaelg", { p_nr: t.valg.length, p_ind: ind, p_ud: ud, p_stop: !!stop }),
   deltagere: navne => rpc("deltagere", { p_navne: navne }),
+  gaest: navn => rpc("gaest", { p_navn: navn }),
+  gaestSlet: navn => rpc("gaest_slet", { p_navn: navn }),
   slet: () => rpc("slet", {}),
   visning: type => rpc("visning", { p_type: type }),
   orden: (a, b) => rpc("vinter_orden", { p_stilling: a.map(i => t.fuld[i].id), p_sidste: b.map(i => t.fuld[i].id) }),
@@ -312,7 +316,7 @@ async function meldSet() {
   if (!kode || document.hidden || !t || t.mig < 0) return;
   try {
     const ny = (await rpc("sidst", {}))?.besked ?? null; if (ny === beskeder) return;
-    beskeder = ny; const a = el("a", "Slå beskeder til på Min side i appen"); a.href = APP + (t.app ? "#hold=" + t.app : "#mig");
+    beskeder = ny; const a = el("a", "Slå beskeder til på Min side i appen"); a.href = APP + (t.app ? (t.gaest ? "#proeve=" : "#hold=") + t.app : "#mig"); if (t.gaest) a.textContent = "Slå beskeder til i prøvespillet";
     $("besked").replaceChildren(...(ny ? ["Du får besked på telefonen, når det er din tur."] : ["Vil du have besked på telefonen, når det er din tur? ", a, "."])); vis();
   } catch {}
 }
@@ -327,6 +331,7 @@ function visSpil(slut) {
     $("tilSpil").hidden = !t.overfoert; $("tilSpil").href = APP + "#proeve=" + t.app; $("igen").hidden = !!t.overfoert || !leder;
     $("klarTxt").textContent = t.overfoert ? "I starter alle på 0 point. Åbn prøvespillet, og sæt dit hold." : `Holdene er ikke ført over i prøvespillet endnu.${leder ? "" : ` ${t.leder} kan prøve igen.`}`;
   }
+  visVenner(leder);
   if ($("opsaetS").hidden) return;
   const l = t.managere, saet = f => iKoe(() => { const n = [...t.managere]; f(n); return lager.deltagere(n); });
   $("medListe").replaceChildren(...l.map((navn, i) => {
@@ -335,10 +340,30 @@ function visSpil(slut) {
     li.append(el("span", i + 1, "n"), el("div", navn === t.leder ? navn + " (dig)" : navn), knap("↑", "Flyt op:", !i, byt(-1)), knap("↓", "Flyt ned:", i === l.length - 1, byt(1)), knap("Fjern", "Fjern", navn === t.leder, (n, a) => n.splice(a, 1)));
     return li;
   }));
-  $("ledige").replaceChildren(...((t.ledige ?? []).length ? t.ledige.map(navn => { const b = el("button", "+ " + navn); b.setAttribute("aria-label", "Inviter " + navn); b.onclick = () => saet(n => { if (!n.includes(navn)) n.push(navn); }); return b; }) : [el("p", "Alle er med.", "mut")]));
+  const ny = navn => { const b = el("button", "+ " + navn); b.setAttribute("aria-label", "Inviter " + navn); b.onclick = () => saet(n => { if (!n.includes(navn)) n.push(navn); }); return b; };
+  const sletVen = navn => { const b = el("button", "Slet " + navn); b.onclick = () => { bekraeft = { txt: `Slet ${navn}? Linket holder op med at virke.`, f: () => lager.gaestSlet(navn) }; valgt = null; visBar(); $("ja").focus(); }; return b; };
+  $("ledige").replaceChildren(...(t.ledige?.length || t.ledige_gaester?.length ? [...(t.ledige ?? []).map(ny), ...(t.ledige_gaester ?? []).flatMap(n => [ny(n), sletVen(n)])] : [el("p", "Alle er med.", "mut")]));
+  const comp = t.fuld.filter(x => x.computer).map(x => x.navn); $("antalComp").textContent = comp.length ? `${comp.length} ${comp.length === 1 ? "computer" : "computere"} er med` : "Ingen computere";
+  $("faerreComp").disabled = !comp.length; $("faerreComp").onclick = () => saet(n => { const i = n.findLastIndex(x => comp.includes(x)); if (i >= 0) n.splice(i, 1); });
   $("nyComp").disabled = l.length > 9; $("nyComp").onclick = () => saet(n => { let i = 1; while (n.includes("Computer " + i)) i++; n.push("Computer " + i); });
-  $("lod").disabled = $("startS").disabled = l.length < 2; $("invit").disabled = t.fuld.filter(x => !x.computer).length < 2;
+  $("lod").disabled = $("startS").disabled = l.length < 2; $("invit").disabled = !t.fuld.some(x => !x.computer && x.navn !== t.leder && !t.gaester?.some(g => g.navn === x.navn));
 }
+// Opretteren sender selv linkene til de venner, der ikke er med i det rigtige spil. De bliver stående, så et tabt link kan sendes igen.
+function visVenner(leder) {
+  $("venSek").hidden = !(leder && t.gaester?.length); if ($("venSek").hidden) return;
+  // Under opsætningen står linkene lige under feltet, og når draften er i gang, nederst på siden
+  const s = $("venSek"), op = !t.startet; if (op !== (s.previousElementSibling === $("nyVen"))) (op ? $("nyVen") : $("spil")).after(s);
+  s.className = op ? "" : "in"; s.style.cssText = op ? "padding:0;margin-top:22px" : "";
+  $("venner").replaceChildren(...t.gaester.map(g => {
+    const li = el("li"), b = el("button", "Kopiér besked med link"), url = location.origin + location.pathname + "#hold=" + g.kode;
+    const txt = `Hej ${g.navn}. Du er med i min prøvedraft i managerspillet. Her er dit eget link til draften og prøvespillet: ${url}\nGem linket, og send det ikke videre, for det er kun til dig.`;
+    b.setAttribute("aria-label", "Kopiér besked med link til " + g.navn); li.append(el("div", g.navn));
+    if (navigator.share) { const s = el("button", "Send link"); s.setAttribute("aria-label", "Send link til " + g.navn); s.onclick = () => navigator.share({ text: txt }).catch(() => {}); li.append(s); }
+    b.onclick = async () => { try { await navigator.clipboard.writeText(txt); b.textContent = "Kopieret"; } catch { b.replaceWith(el("small", url)); } };
+    li.append(b); return li;
+  }));
+}
+$("nyVen").onsubmit = async e => { e.preventDefault(); const x = $("venNavn").value.trim().replace(/\s+/g, " "); if (x && await iKoe(() => lager.gaest(x))) { $("venNavn").value = ""; sig(`${x} er tilføjet. Send vennen linket herunder.`); } };
 // Styrken er point efter spillets regler i denne og sidste sæson. Den regnes ud i oversigt/proeve.json, så prøvespillets computerhold bruger den samme.
 let styrke = null;
 async function hentStyrke() {
@@ -387,13 +412,13 @@ async function lobby() {
       if (s.fejl) { $("lobby").hidden = true; $("under").textContent = s.fejl + ". Åbn appen med dit personlige link, og gå til draften derfra."; return; }
       if (ny !== sidst) {
         sidst = ny; $("under").textContent = `Hej ${s.egen}. Her drafter du mod de andre og spiller videre i prøvespillet.`;
-        $("opret").disabled = !s.aaben; if (!s.aaben) sig("Prøvespillet er lukket af arrangøren.");
+        $("opret").hidden = !!s.gaest; $("opret").disabled = !s.aaben; if (!s.aaben) sig("Prøvespillet er lukket af arrangøren.");
         $("lobbyListe").replaceChildren(...(s.drafter.length ? s.drafter.map(d => {
           const li = el("li"), x = el("div"), a = el("a", d.slut ? "Se draften" : d.min_tur ? "Din tur" : "Åbn", "knap"), min = d.leder === s.egen; a.href = "#" + d.kode;
           x.append(el("b", min ? "Din prøvedraft" : `${d.leder} har inviteret dig`), el("br"), el("small", `${d.slut ? "Slut" : d.startet ? "I gang" : "Ikke startet"} · ${d.managere.join(", ")}`, "mut")); li.append(x, a);
           if (d.overfoert) { const g = el("a", "Gå til prøvespillet", "knap"); g.href = APP + "#proeve=" + appKode; li.append(g); }
           return li;
-        }) : [el("li", "Du er ikke med i nogen endnu. Opret en, eller vent på en invitation.", "mut")]));
+        }) : [el("li", s.gaest ? "Du er ikke med i nogen lige nu. Bed din ven om at invitere dig igen." : "Du er ikke med i nogen endnu. Opret en, eller vent på en invitation.", "mut")]));
       }
     } catch { sig("Ingen forbindelse. Prøver igen."); }
     setTimeout(tegn, document.hidden ? 15000 : 4000);
@@ -461,7 +486,7 @@ $("ryd").onclick = () => { filter = ""; $("soeg").value = $("land").value = ""; 
 $("mere").onclick = () => { vises += 100; visListe(); };
 $("hvem").onchange = () => { foelg = false; visHold(); };
 
-if (appKode) lobby(); else fetch("data/spillere.json?v=12").then(r => { if (!r.ok) throw 0; return r.json(); }).then(async d => {
+if (appKode) lobby(); else fetch("data/spillere.json?v=13").then(r => { if (!r.ok) throw 0; return r.json(); }).then(async d => {
   const k = new Map(d.klubber.map(x => [x.id, x]));
   const ind = x => ting.set(x.id, { ...x, s: norm([x.navn, x.klub].join(" ")) });
   for (const s of d.spillere) { const c = k.get(s.klub); ind({ id: s.id, navn: s.navn, pos: s.pos, klub: c.navn, land: c.land, k: c.id }); }
@@ -484,7 +509,7 @@ if (appKode) lobby(); else fetch("data/spillere.json?v=12").then(r => { if (!r.o
 addEventListener("hashchange", () => location.reload());
 // Browseren kan gemme en gammel udgave af siden. Når version.txt er nyere end VERSION, hentes siden igen på en ny adresse.
 // Ved hver ændring: hæv VERSION, version.txt og ?v= på motor.js og spillere.json til samme tal.
-const VERSION = 12;
+const VERSION = 13;
 async function tjekVersion() {
   try {
     const r = await fetch("version.txt?t=" + Date.now(), { cache: "no-store" }), ny = r.ok ? parseInt(await r.text(), 10) : 0;
